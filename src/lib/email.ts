@@ -622,3 +622,34 @@ export async function notificarCursoPagado(d: {
     return false;
   }
 }
+
+/**
+ * Acceso a un curso mandado desde el panel: reenvío (no le llegó / lo perdió) o
+ * acceso dado a mano por Ceci (pagó por transferencia, regalo). Solo a la alumna.
+ * Devuelve true si Resend lo aceptó. Nunca lanza error.
+ */
+export async function enviarAccesoCurso(d: {
+  curso: string;
+  nombre: string;
+  email: string;
+  link: string;
+  reenvio?: boolean;
+}): Promise<boolean> {
+  try {
+    return await enviar(
+      d.email,
+      `${d.reenvio ? 'Tu link' : 'Tu acceso'} al curso ${d.curso} — Cecilia Gutiérrez · Cosmetología Médica`,
+      `<h2 style="font-family:Georgia,serif;color:#2a302b">${d.reenvio ? 'Acá está tu acceso' : `¡Bienvenida a ${esc(d.curso)}!`}</h2>
+       <p style="font-family:system-ui;color:#2a302b;line-height:1.6">${esc(d.nombre)}, ${
+         d.reenvio
+           ? `te reenviamos el link de <strong>${esc(d.curso)}</strong>.`
+           : 'ya tenés acceso a tu curso.'
+       } Desde acá entrás a las clases y a tu material descargable, cuando quieras:</p>
+       <p style="margin:24px 0"><a href="${esc(d.link)}" style="background:#c0805f;color:#fff;text-decoration:none;padding:13px 22px;border-radius:999px;font-family:system-ui,sans-serif;font-weight:600">Entrar a mi curso</a></p>
+       <p style="font-family:system-ui;color:#55605a;font-size:14px;line-height:1.6">El link es personal: guardá este mail para volver a entrar. Si tenés cualquier duda, escribinos por WhatsApp.</p>
+       <p style="font-family:system-ui;color:#55605a;font-size:13px;line-height:1.6">Este curso tiene fines educativos y no reemplaza una consulta personalizada.</p>`
+    );
+  } catch {
+    return false;
+  }
+}

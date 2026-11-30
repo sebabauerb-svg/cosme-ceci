@@ -29,3 +29,7 @@ create table if not exists inscripciones_cursos (
   created_at timestamptz not null default now()
 );
 create index if not exists inscripciones_cursos_email on inscripciones_cursos (lower(email));
+
+-- Panel → Alumnas: accesos dados a mano por Ceci (transferencia, regalo).
+alter table inscripciones_cursos add column if not exists forma_pago text not null default 'mercadopago';
+alter table inscripciones_cursos add column if not exists nota text;

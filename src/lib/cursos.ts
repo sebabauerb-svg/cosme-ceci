@@ -46,6 +46,10 @@ export async function ensureCursos(sql: any) {
     )
   `;
   await sql`create index if not exists inscripciones_cursos_email on inscripciones_cursos (lower(email))`;
+  // Cómo pagó: 'mercadopago' (web) o 'manual' (acceso que da Ceci desde el panel:
+  // transferencia, regalo). Las de antes de esta columna son todas de Mercado Pago.
+  await sql`alter table inscripciones_cursos add column if not exists forma_pago text not null default 'mercadopago'`;
+  await sql`alter table inscripciones_cursos add column if not exists nota text`;
 }
 
 export const linkAcceso = (origin: string, token: string) => `${origin}/formacion/acceso/${token}`;
