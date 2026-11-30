@@ -58,7 +58,7 @@ export const CURSOS: Curso[] = [
       {
         titulo: 'La ilusión del exceso',
         minutos: 10,
-        descripcion: 'Por qué acumular activos compromete el manto ácido y la economía de tu piel.',
+        descripcion: 'Por qué acumular activos puede comprometer el manto ácido y la economía de tu piel.',
       },
       {
         titulo: 'Anatomía visual de tu piel',
@@ -94,7 +94,7 @@ export const CURSOS: Curso[] = [
     id: 'automaquillaje-consciente',
     titulo: 'Automaquillaje Consciente',
     bajada:
-      'Piel real y luz consciente. Aprendé a maquillarte desde el criterio de la cosmetología médica: preparar tu piel para que el maquillaje se funda de forma natural, revisar tu nécessaire para evitar compras innecesarias y resolver una rutina de 10 minutos.',
+      'Piel real y luz consciente. Aprendé a maquillarte desde el criterio de la cosmetología médica: preparar tu piel para que el maquillaje se funda de forma natural, revisar tu nécessaire para evitar compras innecesarias y resolver un maquillaje de unos 10 minutos sobre una piel bien preparada.',
     formato: 'Curso online grabado',
     duracion: '4 clases · 60 minutos',
     precio: 2100,
@@ -214,6 +214,12 @@ export const MATERIALES = {
     subtitulo: 'Material para alumnas · Cosmetología Médica de Autor',
     secciones: [
       {
+        tipo: 'texto',
+        titulo: 'Antes de empezar',
+        texto:
+          'Sumá un producto nuevo por vez y probalo primero unos días en una zona chica (detrás de la oreja o en la línea de la mandíbula). Si estás embarazada, buscando un embarazo o amamantando, consultá antes de usar retinoides (retinol, retinaldehído) o ácidos exfoliantes. Si tenés una condición de piel diagnosticada (acné inflamatorio, rosácea, dermatitis) o algo te arde, se agrieta o empeora, suspendé y consultá con un profesional.',
+      },
+      {
         tipo: 'tabla',
         tabla: {
           titulo: '1. Autoevaluación de tu piel (frente al espejo)',
@@ -224,7 +230,7 @@ export const MATERIALES = {
             ['Sensación tras la limpieza', '☐ Confortable  ☐ Tirantez leve  ☐ Ardor o picazón', 'Tirantez o ardor indican alteración del manto ácido o un limpiador demasiado detergente.'],
             ['Distribución del sebo', '☐ Mate uniforme  ☐ Brillo solo en zona T  ☐ Brillo generalizado', 'Define la textura adecuada (gel-crema, emulsión fluida o crema rica).'],
             ['Signos de deshidratación (TEWL)', '☐ Líneas finas al gesticular  ☐ Opacidad  ☐ Descamación fina', 'Falta de agua superficial: pide humectantes (glicerina, ácido hialurónico, pantenol).'],
-            ['Reactividad vascular', '☐ Tono homogéneo  ☐ Rubor en mejillas o aletas nasales  ☐ Calor local', 'Sugiere fragilidad capilar: evitar exfoliantes físicos, alcohol y fragancias.'],
+            ['Reactividad vascular', '☐ Tono homogéneo  ☐ Rubor en mejillas o aletas nasales  ☐ Calor local', 'Puede indicar una piel reactiva: evitá exfoliantes físicos, alcohol y fragancias. Si la rojez es persistente, arde o aparecen granitos, consultá con un profesional.'],
           ],
         },
       },
@@ -232,15 +238,30 @@ export const MATERIALES = {
         tipo: 'tabla',
         tabla: {
           titulo: '2. Planilla de auditoría del nécessaire',
-          intro: 'Anotá cada producto que tenés hoy en tu baño y decidí qué hacer con él.',
-          columnas: ['Producto y marca', 'Función / activo principal', 'Apertura / estado (PAO)', 'Mantener / Pausar / Descartar'],
-          filas: vacias(8, 4),
+          intro:
+            'Anotá cada producto que tenés hoy en tu baño y decidí qué hacer con él. Costo por uso: dividí lo que pagaste por la cantidad aproximada de aplicaciones que trae.',
+          columnas: ['Producto y marca', 'Función / activo principal', 'Apertura / estado (PAO)', 'Costo por uso', 'Mantener / Pausar / Descartar'],
+          filas: vacias(8, 5),
         },
       },
       {
         tipo: 'tabla',
         tabla: {
-          titulo: '3. Arquitectura de tu rutina minimalista',
+          titulo: '3. Combinaciones a no superponer',
+          intro: 'Al auditar, fijate si estás usando juntas algunas de estas combinaciones.',
+          columnas: ['Combinación', 'Por qué', 'Cómo resolverlo'],
+          filas: [
+            ['Retinoide + ácido exfoliante la misma noche', 'Aumenta la posibilidad de irritación y de alterar la barrera.', 'Alternalos en noches distintas.'],
+            ['Dos exfoliantes juntos (dos ácidos, o un ácido y un exfoliante físico)', 'Puede llevar a sobreexfoliar la piel.', 'Quedate con uno solo y usalo con la frecuencia que tu piel tolere.'],
+            ['Varios productos con el mismo activo (por ejemplo, tres con niacinamida)', 'No suma beneficio y puede sensibilizar.', 'Elegí el que mejor te funcione y dejá el resto.'],
+            ['Vitamina C + ácido exfoliante al mismo tiempo, en piel sensible', 'Puede irritar.', 'Vitamina C de día y el ácido de noche, en noches alternas.'],
+          ],
+        },
+      },
+      {
+        tipo: 'tabla',
+        tabla: {
+          titulo: '4. Arquitectura de tu rutina minimalista',
           columnas: ['Paso', 'Mañana (defensa y protección)', 'Noche (reparación y renovación)'],
           filas: [
             ['1. Higiene', 'Limpiador suave respetuoso del pH (o solo agua tibia si la piel es muy seca).', 'Doble limpieza si usaste maquillaje o protector resistente, o limpiador syndet.'],
@@ -253,7 +274,7 @@ export const MATERIALES = {
       {
         tipo: 'tabla',
         tabla: {
-          titulo: '4. Matriz de rotación estacional',
+          titulo: '5. Matriz de rotación estacional',
           columnas: ['Estación', 'Desafío del ambiente', 'Ajuste recomendado'],
           filas: [
             ['Otoño', 'Baja brusca de humedad y daño solar acumulado del verano.', 'Inicio progresivo de renovadores suaves y refuerzo de lípidos de barrera.'],
@@ -270,6 +291,12 @@ export const MATERIALES = {
     subtitulo: 'Guía práctica de piel real y luz · Cosmetología Médica de Autor',
     secciones: [
       {
+        tipo: 'texto',
+        titulo: 'Antes de empezar',
+        texto:
+          'Probá cada producto nuevo primero en una zona chica. No te maquilles sobre heridas, lesiones abiertas o una infección (por ejemplo, conjuntivitis), y descartá la máscara y el delineador que hayas usado durante una infección. Si algo te arde, te pica o te irrita, retiralo y consultá con un profesional.',
+      },
+      {
         tipo: 'pasos',
         titulo: '1. Paso a paso: del cuidado al color',
         pasos: [
@@ -279,7 +306,7 @@ export const MATERIALES = {
           { titulo: 'Unificar la piel (minuto 17)', texto: 'Si querés más uniformidad, aplicá un tinte hidratante o base fluida desde el centro del rostro hacia afuera, dejando respirar sienes y pómulos.' },
           { titulo: 'Rubor y luz (minuto 19)', texto: 'Rubor en crema sobre la parte alta del pómulo, difuminando hacia la sien.' },
           { titulo: 'Sellado (minuto 21)', texto: 'Solo si tu zona T es oleosa: una cantidad mínima de polvo traslúcido fino en aletas nasales y mentón.' },
-          { titulo: 'Mirada y labios (minuto 22)', texto: 'Peiná las cejas hacia arriba, máscara de pestañas desde la raíz y un bálsamo con color.' },
+          { titulo: 'Mirada y labios (minuto 22)', texto: 'Peiná las cejas hacia arriba y aplicá máscara de pestañas desde la raíz. Si querés más definición, delineá entre las pestañas superiores (tightlining). Terminá con un bálsamo con color.' },
         ],
       },
       {
@@ -290,7 +317,7 @@ export const MATERIALES = {
           filas: [
             ['Cálido / dorado', 'Al sol la piel toma un matiz dorado o durazno; las venas de la muñeca se ven verdosas.', 'Bases con matiz amarillo suave, dorado o miel. Corrector durazno para ojeras.'],
             ['Frío / rosado', 'La piel tiende al rubor rosado; las venas se ven azuladas o violáceas.', 'Bases porcelana, rosado neutro o beige frío. Corrector salmón claro.'],
-            ['Neutro / oliva', 'Equilibrio entre cálido y frío, o un matiz verdoso sutil (muy común en el Río de la Plata).', 'Bases neutras o con subtono oliva (evitar las muy naranjas o rosadas).'],
+            ['Neutro / oliva', 'Equilibrio entre cálido y frío, o un matiz verdoso sutil (un subtono frecuente en nuestra región).', 'Bases neutras o con subtono oliva (evitar las muy naranjas o rosadas).'],
           ],
         },
       },
@@ -315,6 +342,8 @@ export const MATERIALES = {
         tipo: 'tabla',
         tabla: {
           titulo: '4. Calendario de higiene y vencimiento (PAO)',
+          intro:
+            'Son referencias: siempre manda el símbolo del envase abierto (PAO: 6M, 12M…) de cada producto. Descartalo antes si cambia el olor, la textura o el color.',
           columnas: ['Producto / herramienta', 'Vida útil abierto', 'Cuidado'],
           filas: [
             ['Máscara de pestañas y delineadores líquidos', '3 a 6 meses (antes si cambia el olor o se seca).', 'No bombear el cepillo dentro del tubo.'],

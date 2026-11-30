@@ -599,7 +599,7 @@ export async function notificarCursoPagado(d: {
        <p style="font-family:system-ui;color:#2a302b;line-height:1.6">Desde este link entrás a las clases y a tu material descargable, cuando quieras:</p>
        ${boton}
        <p style="font-family:system-ui;color:#55605a;font-size:14px;line-height:1.6">El link es personal: guardá este mail para volver a entrar. Si tenés cualquier duda, escribinos por WhatsApp.</p>
-       <p style="font-family:system-ui;color:#55605a;font-size:13px;line-height:1.6">Este curso tiene fines educativos y no reemplaza una consulta personalizada.</p>`
+       <p style="font-family:system-ui;color:#55605a;font-size:13px;line-height:1.6">Este curso tiene fines educativos y no reemplaza una consulta personalizada ni médica cuando haga falta.</p>`
     );
     const aviso = ceci
       ? enviar(
@@ -647,7 +647,7 @@ export async function enviarAccesoCurso(d: {
        } Desde acá entrás a las clases y a tu material descargable, cuando quieras:</p>
        <p style="margin:24px 0"><a href="${esc(d.link)}" style="background:#c0805f;color:#fff;text-decoration:none;padding:13px 22px;border-radius:999px;font-family:system-ui,sans-serif;font-weight:600">Entrar a mi curso</a></p>
        <p style="font-family:system-ui;color:#55605a;font-size:14px;line-height:1.6">El link es personal: guardá este mail para volver a entrar. Si tenés cualquier duda, escribinos por WhatsApp.</p>
-       <p style="font-family:system-ui;color:#55605a;font-size:13px;line-height:1.6">Este curso tiene fines educativos y no reemplaza una consulta personalizada.</p>`
+       <p style="font-family:system-ui;color:#55605a;font-size:13px;line-height:1.6">Este curso tiene fines educativos y no reemplaza una consulta personalizada ni médica cuando haga falta.</p>`
     );
   } catch {
     return false;
