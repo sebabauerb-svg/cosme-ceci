@@ -1,5 +1,6 @@
 ---
 import { site } from '../data/site';
+import { formacionActiva } from '../lib/cursos';
 
 // Ordenados como la oferta (pedido nov-2026): Consultas, Tratamientos y Club
 // primero. "Modalidades" se dice "Consultas", que es como lo nombra la visitante.
@@ -9,6 +10,8 @@ const links = [
   { href: '/#club', label: 'Club' },
   { href: '/#sobre-ceci', label: 'Sobre mí' },
   { href: '/blog', label: 'Novedades' },
+  // Formación (cursos): aparece en el menú solo con FORMACION_ACTIVA prendida.
+  ...(formacionActiva() ? [{ href: '/formacion', label: 'Formación' }] : []),
 ];
 
 // Barra de secciones (solo home, en celular/tablet): en el orden de la página,

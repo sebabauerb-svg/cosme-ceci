@@ -1,0 +1,295 @@
+---
+import Base from '../../../layouts/Base.astro';
+import { getSql } from '../../../lib/db';
+import { ensureCursos } from '../../../lib/cursos';
+import { cursoPorId, MATERIALES, type Material } from '../../../data/cursos';
+import { site, whatsappLink } from '../../../data/site';
+
+// Página personal de la alumna: el link le llega por email al pagar.
+// No se indexa y se arma en el servidor (el material no está en ninguna página pública).
+export const prerender = false;
+
+const token = String(Astro.params.token ?? '');
+let ins: any = null;
+if (/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
+  try {
+    const sql = getSql();
+    await ensureCursos(sql);
+    const rows = (await sql`
+      select curso_id, curso_nombre, nombre, estado from inscripciones_cursos where token_acceso = ${token}
+    `) as any[];
+    ins = rows[0] ?? null;
+  } catch (e) {
+    console.error('Acceso a curso:', e instanceof Error ? e.message : e);
+  }
+}
+const curso = ins?.estado === 'pagada' ? cursoPorId(ins.curso_id) : null;
+const material: Material | null = curso ? MATERIALES[curso.material] : null;
+if (!curso) Astro.response.status = 404;
+Astro.response.headers.set('cache-control', 'private, no-store');
+const primerNombre = String(ins?.nombre ?? '').split(' ')[0];
+---
+
+<Base title={curso ? curso.titulo : 'Acceso al curso'} path="/formacion" noindex>
+  <main class="acceso" id="contenido">
+    <div class="container">
+      <a class="acceso__marca" href="/">{site.marca.nombre} · {site.marca.subtitulo}</a>
+
+      {!curso ? (
+        <section class="card acceso__vacio">
+          <h1>No encontramos este acceso</h1>
+          <p>
+            El link puede estar incompleto o el pago todavía no se acreditó. Si ya pagaste, escribinos y te lo
+            reenviamos.
+          </p>
+          <a class="btn btn--wa" href={whatsappLink('Hola Ceci, no puedo entrar a mi curso.')} target="_blank" rel="noopener">
+            Escribir por WhatsApp
+          </a>
+        </section>
+      ) : (
+        <>
+          <header class="acceso__hero no-print">
+            <span class="eyebrow">Tu curso</span>
+            <h1>{curso.titulo}</h1>
+            <p class="lead">Hola{primerNombre ? `, ${primerNombre}` : ''}. Este es tu espacio: volvé cuando quieras con el link de tu email.</p>
+          </header>
+
+          {curso.clases.length > 0 && (
+            <section class="no-print">
+              <h2>Clases</h2>
+              <ol class="clases">
+                {curso.clases.map((c) => (
+                  <li class="card">
+                    <div>
+                      <h3>{c.titulo}</h3>
+                      <p>{c.descripcion} · {c.minutos} min</p>
+                    </div>
+                    {c.url ? (
+                      <a class="btn btn--primary" href={c.url} target="_blank" rel="noopener">Ver la clase</a>
+                    ) : (
+                      <span class="clases__pronto">Disponible muy pronto</span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {material && (
+            <section class="material">
+              <div class="material__cab no-print">
+                <h2>Tu material</h2>
+                <button type="button" class="btn btn--ghost" onclick="window.print()">Descargar en PDF</button>
+              </div>
+              <p class="material__ayuda no-print">
+                Tocá “Descargar en PDF” y elegí <em>Guardar como PDF</em>, o imprimilo para completarlo a mano.
+              </p>
+
+              <article class="doc">
+                <header class="doc__cab">
+                  <h2>{material.titulo}</h2>
+                  <p>{material.subtitulo}</p>
+                  <p>{site.profesional.nombre} · cgcosmetologiamedica.com</p>
+                </header>
+                {material.secciones.map((s) =>
+                  s.tipo === 'tabla' ? (
+                    <section class="doc__sec">
+                      <h3>{s.tabla.titulo}</h3>
+                      {s.tabla.intro && <p>{s.tabla.intro}</p>}
+                      <div class="doc__tabla">
+                        <table>
+                          <thead>
+                            <tr>{s.tabla.columnas.map((c) => <th>{c}</th>)}</tr>
+                          </thead>
+                          <tbody>
+                            {s.tabla.filas.map((f) => (
+                              <tr>{f.map((celda) => <td>{celda}</td>)}</tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  ) : s.tipo === 'pasos' ? (
+                    <section class="doc__sec">
+                      <h3>{s.titulo}</h3>
+                      {s.intro && <p>{s.intro}</p>}
+                      <ol class="doc__pasos">
+                        {s.pasos.map((p) => (
+                          <li><strong>{p.titulo}.</strong> {p.texto}</li>
+                        ))}
+                      </ol>
+                    </section>
+                  ) : (
+                    <section class="doc__sec">
+                      <h3>{s.titulo}</h3>
+                      <p>{s.texto}</p>
+                    </section>
+                  )
+                )}
+                <p class="doc__pie">Material de uso personal. Tiene fines educativos y no reemplaza una consulta personalizada.</p>
+              </article>
+            </section>
+          )}
+
+          <p class="acceso__ayuda no-print">
+            ¿Dudas o querés que miremos tu caso? <a href={whatsappLink(`Hola Ceci, hice el curso ${curso.titulo} y tengo una consulta.`)} target="_blank" rel="noopener">Escribinos por WhatsApp</a> o <a href="/reservar">reservá una consulta</a>.
+          </p>
+        </>
+      )}
+    </div>
+  </main>
+</Base>
+
+<style>
+  .acceso {
+    padding-block: 2rem var(--space);
+  }
+  .acceso__marca {
+    display: inline-block;
+    margin-bottom: 2.5rem;
+    font-family: var(--font-serif);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .acceso__vacio {
+    max-width: 560px;
+  }
+  .acceso__hero h1 {
+    margin: 0 0 0.75rem;
+  }
+  .acceso section + section,
+  .acceso__hero + section {
+    margin-top: 3rem;
+  }
+  .clases {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 1rem;
+  }
+  .clases li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .clases h3 {
+    margin: 0 0 0.25rem;
+    font-size: 1.1rem;
+  }
+  .clases p {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 0.92rem;
+  }
+  .clases__pronto {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--sage-deep);
+  }
+  .material__cab {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .material__cab h2 {
+    margin: 0;
+  }
+  .material__ayuda {
+    color: var(--ink-soft);
+    font-size: 0.9rem;
+  }
+  .doc {
+    background: var(--white);
+    border: 1px solid var(--sand);
+    border-radius: var(--radius);
+    padding: clamp(1.25rem, 4vw, 3rem);
+    margin-top: 1.5rem;
+  }
+  .doc__cab {
+    border-bottom: 1px solid var(--sand);
+    padding-bottom: 1.25rem;
+    margin-bottom: 1.5rem;
+  }
+  .doc__cab h2 {
+    margin: 0 0 0.4rem;
+  }
+  .doc__cab p {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 0.9rem;
+  }
+  .doc__sec + .doc__sec {
+    margin-top: 2rem;
+  }
+  .doc__sec h3 {
+    font-size: 1.15rem;
+    margin: 0 0 0.5rem;
+  }
+  .doc__sec p {
+    color: var(--ink-soft);
+  }
+  .doc__tabla {
+    overflow-x: auto;
+  }
+  .doc table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  .doc th,
+  .doc td {
+    border: 1px solid var(--sand);
+    padding: 0.55rem 0.65rem;
+    text-align: left;
+    vertical-align: top;
+    min-width: 8rem;
+  }
+  .doc td:empty {
+    height: 2.2rem;
+  }
+  .doc th {
+    background: var(--cream-deep);
+    font-weight: 600;
+  }
+  .doc__pasos {
+    display: grid;
+    gap: 0.6rem;
+    padding-left: 1.2rem;
+  }
+  .doc__pie {
+    margin-top: 2rem;
+    font-size: 0.8rem;
+    color: var(--ink-soft);
+  }
+  .acceso__ayuda {
+    margin-top: 3rem;
+    color: var(--ink-soft);
+  }
+
+  @media print {
+    :global(body) {
+      background: #fff;
+    }
+    .no-print,
+    .acceso__marca,
+    :global(.wa-float) {
+      display: none !important;
+    }
+    .acceso {
+      padding: 0;
+    }
+    .doc {
+      border: 0;
+      padding: 0;
+      margin: 0;
+    }
+    .doc__sec {
+      break-inside: avoid;
+    }
+  }
+</style>

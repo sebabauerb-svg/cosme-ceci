@@ -5,7 +5,9 @@ import {
   verificarFirmaWebhook,
   webhookSecretConfigurado,
   obtenerOrden,
+  origenPublico,
 } from '../../../lib/mercadopago';
+import { PREFIJO_REF, procesarPagoCurso } from '../../../lib/cursos';
 import {
   notificarReservaConfirmada,
   alertarPagoSinTurno,
@@ -99,6 +101,14 @@ export const POST: APIRoute = async ({ request }) => {
     if (!reservaId) return new Response('ok', { status: 200 });
 
     const sql = getSql();
+
+    // Formación: la referencia 'curso:<id>' es una inscripción a un curso, no
+    // una reserva (antes de tocar `reservas`, cuyo id es uuid).
+    if (String(reservaId).startsWith(PREFIJO_REF)) {
+      await procesarPagoCurso(sql, pago, String(paymentId), String(reservaId), origenPublico(request.url));
+      return new Response('ok', { status: 200 });
+    }
+
     await ensureConfirmacion(sql);
     await ensureGestion(sql);
     await ensureCompras(sql);

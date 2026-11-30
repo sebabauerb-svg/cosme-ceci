@@ -573,3 +573,52 @@ export async function notificarCompraConfirmada(d: DatosCompra) {
     /* no bloquear por un error de email */
   }
 }
+
+/**
+ * Curso pagado (Formación): a la alumna, su link personal de acceso al material;
+ * a Ceci, el aviso de la venta (con el mismo link, por si hay que reenviarlo).
+ * Devuelve true si el mail de la alumna salió. Nunca lanza error.
+ */
+export async function notificarCursoPagado(d: {
+  curso: string;
+  nombre: string;
+  email: string;
+  telefono?: string | null;
+  monto: string;
+  cuotas?: number | null;
+  link: string;
+}): Promise<boolean> {
+  try {
+    const ceci = process.env.CECI_NOTIF_EMAIL;
+    const boton = `<p style="margin:24px 0"><a href="${esc(d.link)}" style="background:#c0805f;color:#fff;text-decoration:none;padding:13px 22px;border-radius:999px;font-family:system-ui,sans-serif;font-weight:600">Entrar a mi curso</a></p>`;
+    const alumna = enviar(
+      d.email,
+      `Tu acceso al curso ${d.curso} — Cecilia Gutiérrez · Cosmetología Médica`,
+      `<h2 style="font-family:Georgia,serif;color:#2a302b">¡Bienvenida a ${esc(d.curso)}!</h2>
+       <p style="font-family:system-ui;color:#2a302b;line-height:1.6">${esc(d.nombre)}, recibimos tu pago por Mercado Pago (${esc(d.monto)}${d.cuotas && d.cuotas > 1 ? ` en ${d.cuotas} cuotas` : ''}).</p>
+       <p style="font-family:system-ui;color:#2a302b;line-height:1.6">Desde este link entrás a las clases y a tu material descargable, cuando quieras:</p>
+       ${boton}
+       <p style="font-family:system-ui;color:#55605a;font-size:14px;line-height:1.6">El link es personal: guardá este mail para volver a entrar. Si tenés cualquier duda, escribinos por WhatsApp.</p>
+       <p style="font-family:system-ui;color:#55605a;font-size:13px;line-height:1.6">Este curso tiene fines educativos y no reemplaza una consulta personalizada.</p>`
+    );
+    const aviso = ceci
+      ? enviar(
+          ceci,
+          `🎓 Curso vendido: ${d.nombre} (${d.curso})`,
+          `<h2 style="font-family:Georgia,serif;color:#2a302b">Nueva alumna</h2>
+           <div style="font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b">
+             <p style="margin:4px 0"><strong>Curso:</strong> ${esc(d.curso)}</p>
+             <p style="margin:4px 0"><strong>Alumna:</strong> ${esc(d.nombre)}</p>
+             <p style="margin:4px 0"><strong>Email:</strong> ${esc(d.email)}</p>
+             ${d.telefono ? `<p style="margin:4px 0"><strong>WhatsApp:</strong> ${esc(d.telefono)}</p>` : ''}
+             <p style="margin:4px 0"><strong>Pagó:</strong> ${esc(d.monto)} por Mercado Pago</p>
+           </div>
+           <p style="font-family:system-ui;color:#55605a">Ya le mandamos su acceso. Si no le llega, reenviale este link: <a href="${esc(d.link)}">${esc(d.link)}</a></p>`
+        )
+      : Promise.resolve(false);
+    const [r] = await Promise.allSettled([alumna, aviso]);
+    return r.status === 'fulfilled' && r.value === true;
+  } catch {
+    return false;
+  }
+}

@@ -105,6 +105,10 @@ export async function crearPreferencia(opts: {
   moneda?: 'UYU' | 'USD';
   /** Tope de cuotas que ofrece el checkout (Club y paquetes: 3). Sin esto, lo que permita la cuenta. */
   maxCuotas?: number | null;
+  /** Página a la que vuelve la clienta tras pagar (por defecto /reservar). */
+  volverA?: string;
+  /** external_reference propio (por defecto el id de la reserva). Cursos: 'curso:<id>'. */
+  referencia?: string;
 }): Promise<{ id: string; initPoint: string }> {
   const body = {
     items: [
@@ -118,14 +122,14 @@ export async function crearPreferencia(opts: {
     // Solo limita CUÁNTAS cuotas se ofrecen. La financiación la absorbe Ceci
     // (cubierta por el +10%); la configura ella en su cuenta de MP.
     ...(opts.maxCuotas ? { payment_methods: { installments: opts.maxCuotas } } : {}),
-    external_reference: opts.reservaId,
+    external_reference: opts.referencia ?? opts.reservaId,
     // En previews (vendedor de prueba de MP) NO se manda el email: si es de una
     // cuenta real, MP corta el pago con "una de las partes es de prueba".
     ...(opts.email && process.env.VERCEL_ENV !== 'preview' ? { payer: { email: opts.email } } : {}),
     back_urls: {
-      success: `${opts.origin}/reservar?pago=ok&rid=${opts.reservaId}`,
-      pending: `${opts.origin}/reservar?pago=pendiente&rid=${opts.reservaId}`,
-      failure: `${opts.origin}/reservar?pago=error&rid=${opts.reservaId}`,
+      success: `${opts.origin}${opts.volverA ?? '/reservar'}?pago=ok&rid=${opts.reservaId}`,
+      pending: `${opts.origin}${opts.volverA ?? '/reservar'}?pago=pendiente&rid=${opts.reservaId}`,
+      failure: `${opts.origin}${opts.volverA ?? '/reservar'}?pago=error&rid=${opts.reservaId}`,
     },
     auto_return: 'approved',
     notification_url: urlWebhook(opts.origin),
