@@ -1,0 +1,406 @@
+---
+import Base from '../../layouts/Base.astro';
+import Nav from '../../components/Nav.astro';
+import Footer from '../../components/Footer.astro';
+import WhatsappFloat from '../../components/WhatsappFloat.astro';
+import {
+  CURSOS,
+  PACKS,
+  aLaVenta,
+  cursosDePack,
+  precioSeparado,
+  type Curso,
+  type Pack,
+} from '../../data/cursos';
+import { formacionActiva } from '../../lib/cursos';
+import { formatMonto } from '../../lib/compras';
+import { whatsappLink } from '../../data/site';
+
+// Una página por curso y una por pack.
+export function getStaticPaths() {
+  return [
+    ...CURSOS.map((c) => ({ params: { id: c.id }, props: { curso: c, pack: null } })),
+    ...PACKS.map((p) => ({ params: { id: p.id }, props: { curso: null, pack: p } })),
+  ];
+}
+
+const { curso, pack } = Astro.props as { curso: Curso | null; pack: Pack | null };
+const item = (curso ?? pack)!;
+const activa = formacionActiva();
+const vendible = activa && aLaVenta(item);
+const cursosPack = pack ? cursosDePack(pack) : [];
+const minutos = (c: Curso) => c.programa.reduce((t, m) => t + m.minutos, 0);
+const totalMin = curso ? minutos(curso) : cursosPack.reduce((t, c) => t + minutos(c), 0);
+const eyebrow = curso
+  ? `${curso.formato} · ${curso.duracion}`
+  : `Pack · ${cursosPack.length} cursos online · ${totalMin} minutos`;
+const ahorro = pack ? precioSeparado(pack) - pack.precio : 0;
+// Pack que incluye este curso (para ofrecerlo al costado).
+const packDelCurso = curso ? PACKS.find((p) => p.cursos.includes(curso.id)) : null;
+const ahorroPackDelCurso = packDelCurso ? precioSeparado(packDelCurso) - packDelCurso.precio : 0;
+const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las inscripciones a "${item.titulo}".`);
+---
+
+<Base title={item.titulo} description={item.bajada} path={`/formacion/${item.id}`} noindex={!activa}>
+  <Nav />
+  <main class="curso-page" id="contenido">
+    <div class="container">
+      <a class="volver" href="/formacion">← Formación</a>
+
+      <!-- Vuelta de Mercado Pago (?pago=ok|pendiente|error). -->
+      <div class="aviso" data-pago="ok" hidden>
+        <strong>¡Gracias! Recibimos tu pago.</strong> En unos minutos te llega un email con tu acceso. Si no lo ves,
+        revisá la carpeta de spam o escribinos por WhatsApp.
+      </div>
+      <div class="aviso" data-pago="pendiente" hidden>
+        <strong>Tu pago está en proceso.</strong> Cuando Mercado Pago lo acredite te llega el acceso por email.
+      </div>
+      <div class="aviso aviso--error" data-pago="error" hidden>
+        <strong>El pago no se completó.</strong> Podés intentarlo de nuevo cuando quieras.
+      </div>
+
+      <header class="curso-hero">
+        <span class="eyebrow">{eyebrow}</span>
+        <h1>{item.titulo}</h1>
+        <p class="lead">{item.bajada}</p>
+      </header>
+
+      <div class="curso-grid">
+        <div class="curso-cuerpo">
+          {curso ? (
+            <>
+              <section>
+                <h2>¿Para quién es?</h2>
+                <ul class="lista">{curso.paraQuien.map((p) => <li>{p}</li>)}</ul>
+              </section>
+
+              <section>
+                <h2>Programa</h2>
+                <ol class="programa">
+                  {curso.programa.map((m, i) => (
+                    <li>
+                      <span class="programa__n">{String(i + 1).padStart(2, '0')}</span>
+                      <div>
+                        <h3>{m.titulo} <small>{m.minutos} min</small></h3>
+                        <p>{m.descripcion}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <p class="programa__total">{totalMin} minutos en total.</p>
+              </section>
+
+              <section>
+                <h2>Incluye</h2>
+                <ul class="lista">{curso.incluye.map((p) => <li>{p}</li>)}</ul>
+              </section>
+            </>
+          ) : (
+            <>
+              {cursosPack.map((c, n) => (
+                <section>
+                  <span class="pack__n">Curso {n + 1}</span>
+                  <h2>{c.titulo}</h2>
+                  <p class="pack__meta">{c.duracion}</p>
+                  <ol class="programa">
+                    {c.programa.map((m, i) => (
+                      <li>
+                        <span class="programa__n">{String(i + 1).padStart(2, '0')}</span>
+                        <div>
+                          <h3>{m.titulo} <small>{m.minutos} min</small></h3>
+                          <p>{m.descripcion}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                  <a class="pack__link" href={`/formacion/${c.id}`}>Ver el curso completo →</a>
+                </section>
+              ))}
+              <section>
+                <h2>Incluye</h2>
+                <ul class="lista">{cursosPack.flatMap((c) => c.incluye).map((p) => <li>{p}</li>)}</ul>
+              </section>
+            </>
+          )}
+        </div>
+
+        <aside class="card compra" id="inscribirme">
+          {vendible ? (
+            <form id="form-curso" data-curso={item.id} novalidate>
+              <p class="compra__precio">{formatMonto(item.precio as number, 'UYU')}</p>
+              {pack && ahorro > 0 && (
+                <p class="compra__ahorro">
+                  Por separado: <s>{formatMonto(precioSeparado(pack), 'UYU')}</s> · ahorrás {formatMonto(ahorro, 'UYU')}
+                </p>
+              )}
+              <p class="compra__sub">Pago único por Mercado Pago, con opción de hasta 3 cuotas.</p>
+              <label>
+                Nombre
+                <input name="nombre" autocomplete="name" required />
+              </label>
+              <label>
+                Email <small>(ahí te llega el acceso)</small>
+                <input name="email" type="email" autocomplete="email" required />
+              </label>
+              <label>
+                WhatsApp <small>(opcional)</small>
+                <input name="telefono" type="tel" autocomplete="tel" inputmode="tel" />
+              </label>
+              <p class="compra__error" role="alert" hidden></p>
+              <button class="btn btn--primary" type="submit">{pack ? 'Comprar el pack' : 'Inscribirme'}</button>
+              <p class="compra__legal">
+                Al pagar, recibís por email tu link personal {pack ? 'a los cursos y sus materiales' : 'al curso y al material'}.
+              </p>
+            </form>
+          ) : (
+            <div>
+              <p class="compra__precio">Inscripciones próximamente</p>
+              <p class="compra__sub">Muy pronto vas a poder inscribirte desde acá.</p>
+              <a class="btn btn--wa" href={avisame} target="_blank" rel="noopener">Quiero que me avisen</a>
+            </div>
+          )}
+          {vendible && packDelCurso && aLaVenta(packDelCurso) && (
+            <a class="compra__pack" href={`/formacion/${packDelCurso.id}`}>
+              <strong>¿Querés los dos cursos?</strong>
+              <span>
+                {packDelCurso.titulo}: {formatMonto(packDelCurso.precio, 'UYU')}
+                {ahorroPackDelCurso > 0 && ` (ahorrás ${formatMonto(ahorroPackDelCurso, 'UYU')})`} →
+              </span>
+            </a>
+          )}
+        </aside>
+      </div>
+
+      <p class="curso-nota">
+        {pack ? 'Estos cursos tienen' : 'Este curso tiene'} fines educativos y no reemplaza{pack ? 'n' : ''} una consulta
+        personalizada ni médica cuando haga falta. Si querés que miremos tu caso, podés <a href="/reservar">reservar una consulta</a>.
+      </p>
+    </div>
+  </main>
+  <Footer />
+  <WhatsappFloat />
+</Base>
+
+
+<script>
+  const estado = new URLSearchParams(location.search).get('pago');
+  if (estado) document.querySelector<HTMLElement>(`.aviso[data-pago="${estado}"]`)?.removeAttribute('hidden');
+
+  const form = document.querySelector<HTMLFormElement>('#form-curso');
+  form?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const err = form.querySelector<HTMLElement>('.compra__error')!;
+    const btn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const fd = new FormData(form);
+    const btnTexto = btn.textContent;
+    err.hidden = true;
+    btn.disabled = true;
+    btn.textContent = 'Abriendo el pago…';
+    try {
+      const res = await fetch('/api/formacion/comprar', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          curso: form.dataset.curso,
+          nombre: fd.get('nombre'),
+          email: fd.get('email'),
+          telefono: fd.get('telefono'),
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.url) {
+        location.href = d.url;
+        return;
+      }
+      err.textContent = d.error || 'No pudimos abrir el pago. Probá de nuevo.';
+    } catch {
+      err.textContent = 'No hay conexión. Probá de nuevo.';
+    }
+    err.hidden = false;
+    btn.disabled = false;
+    btn.textContent = btnTexto;
+  });
+</script>
+
+<style>
+  .curso-page {
+    padding-block: calc(var(--space) + 40px) var(--space);
+  }
+  .volver {
+    display: inline-block;
+    margin-bottom: 1.5rem;
+    color: var(--sage-deep);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.92rem;
+  }
+  .aviso {
+    background: var(--cream-deep);
+    border: 1px solid var(--sand);
+    border-radius: var(--radius-sm);
+    padding: 1rem 1.25rem;
+    margin-bottom: 2rem;
+  }
+  .aviso--error strong {
+    color: var(--clay-deep);
+  }
+  .curso-hero h1 {
+    margin: 0 0 1rem;
+  }
+  .curso-grid {
+    display: grid;
+    gap: 2.5rem;
+    margin-top: 3rem;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+    align-items: start;
+  }
+  @media (max-width: 860px) {
+    .curso-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .curso-cuerpo section + section {
+    margin-top: 2.5rem;
+  }
+  .curso-cuerpo h2 {
+    font-size: 1.5rem;
+    margin: 0 0 1rem;
+  }
+  .lista {
+    padding-left: 1.2rem;
+    color: var(--ink-soft);
+    display: grid;
+    gap: 0.6rem;
+  }
+  .programa {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 1.25rem;
+  }
+  .programa li {
+    display: grid;
+    grid-template-columns: 2.5rem 1fr;
+    gap: 0.75rem;
+  }
+  .programa__n {
+    font-family: var(--font-serif);
+    font-size: 1.3rem;
+    color: var(--clay-deep);
+  }
+  .programa h3 {
+    font-size: 1.1rem;
+    margin: 0 0 0.25rem;
+  }
+  .programa h3 small {
+    font-family: var(--font-sans);
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--ink-soft);
+    margin-left: 0.4rem;
+  }
+  .programa p {
+    margin: 0;
+    color: var(--ink-soft);
+  }
+  .programa__total {
+    margin-top: 1rem;
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+  }
+  .compra {
+    position: sticky;
+    top: 100px;
+  }
+  .compra form {
+    display: grid;
+    gap: 0.9rem;
+  }
+  .compra__precio {
+    font-family: var(--font-serif);
+    font-size: 1.6rem;
+    margin: 0;
+  }
+  .compra__sub {
+    margin: 0 0 0.5rem;
+    color: var(--ink-soft);
+    font-size: 0.92rem;
+  }
+  .compra__ahorro {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--sage-deep);
+  }
+  .compra__pack {
+    display: grid;
+    gap: 0.2rem;
+    margin-top: 1.25rem;
+    padding-top: 1.1rem;
+    border-top: 1px solid var(--sand);
+    font-size: 0.9rem;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .compra__pack span {
+    color: var(--clay-deep);
+    font-weight: 600;
+  }
+  .pack__n {
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--sage-deep);
+  }
+  .curso-cuerpo .pack__n + h2 {
+    margin: 0.3rem 0 0.2rem;
+  }
+  .pack__meta {
+    margin: 0 0 1.25rem;
+    color: var(--ink-soft);
+    font-size: 0.92rem;
+  }
+  .pack__link {
+    display: inline-block;
+    margin-top: 1rem;
+    color: var(--sage-deep);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .compra label {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .compra label small {
+    font-weight: 400;
+    color: var(--ink-soft);
+  }
+  .compra input {
+    font: inherit;
+    font-weight: 400;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--sand);
+    border-radius: var(--radius-sm);
+    background: var(--white);
+  }
+  .compra__error {
+    margin: 0;
+    color: var(--clay-deep);
+    font-size: 0.9rem;
+  }
+  .compra__legal {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--ink-soft);
+  }
+  .curso-nota {
+    margin-top: 3rem;
+    font-size: 0.92rem;
+    color: var(--ink-soft);
+    max-width: 65ch;
+  }
+</style>

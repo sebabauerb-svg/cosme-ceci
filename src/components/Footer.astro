@@ -1,5 +1,6 @@
 ---
 import { site, whatsappLink } from '../data/site';
+import { formacionActiva } from '../lib/cursos';
 import Suscripcion from './Suscripcion.astro';
 
 interface Props {
@@ -31,6 +32,7 @@ const { contacto } = site;
       <a href="/#tratamientos">Tratamientos</a>
       <a href="/#sobre-ceci">Sobre mí</a>
       <a href="/blog">Novedades</a>
+      {formacionActiva() && <a href="/formacion">Formación</a>}
     </nav>
 
     <div class="footer__contacto">

@@ -11,6 +11,8 @@ import { formatUYU } from '../data/tratamientos';
 import { githubConfigurado } from '../lib/novedades';
 import { GALERIA, rutaFoto } from '../data/galeria-newsletter';
 import Pacientes from '../components/admin/Pacientes.astro';
+import Alumnas from '../components/admin/Alumnas.astro';
+import { formacionActiva } from '../lib/cursos';
 
 // WhatsApp automático: cambia los textos del panel ("te avisamos por WhatsApp").
 const waAuto = whatsappConfigurado();
@@ -112,6 +114,7 @@ if (authed) {
             <button class="tab" data-ir="precios">Precios</button>
             <button class="tab" data-ir="novedades">Novedades</button>
             <button class="tab" data-ir="newsletter">Newsletter</button>
+            {formacionActiva() && <button class="tab" data-ir="alumnas">Alumnas</button>}
           </nav>
 
           <section class="card" data-tab="agenda">
@@ -322,6 +325,8 @@ if (authed) {
           </section>
 
           <Pacientes />
+
+          {formacionActiva() && <Alumnas />}
 
           <section class="card" data-tab="novedades">
             <div class="card__head">

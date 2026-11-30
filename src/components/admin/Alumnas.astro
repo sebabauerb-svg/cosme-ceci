@@ -1,0 +1,249 @@
+---
+/**
+ * Pestaña "Alumnas" del panel (Formación): quién compró cada curso o pack,
+ * cuánto pagó y su link personal de acceso.
+ *  - Reenviar acceso: le vuelve a llegar el mail con su link.
+ *  - Copiar link / WhatsApp: para mandárselo a mano.
+ *  - Dar acceso: para quien pagó por transferencia o un regalo (queda "a mano").
+ * Datos: /api/admin/alumnas. Se ve solo con FORMACION_ACTIVA prendida.
+ */
+import { CURSOS, PACKS } from '../../data/cursos';
+
+const productos = [
+  ...CURSOS.map((c) => ({ id: c.id, titulo: c.titulo, precio: c.precio })),
+  ...PACKS.map((p) => ({ id: p.id, titulo: p.titulo, precio: p.precio })),
+];
+---
+
+<section class="card" data-tab="alumnas">
+  <h2>Alumnas</h2>
+  <p class="muted">Quién compró cada curso. Cada alumna tiene su link personal: si no le llegó el mail, reenviáselo o mandáselo por WhatsApp.</p>
+
+  <div id="al-resumen" class="al-cifras"></div>
+
+  <div class="al-filtros">
+    <label class="nv-campo al-q">Buscar
+      <input type="search" id="al-q" placeholder="nombre o email" autocomplete="off" />
+    </label>
+    <label class="nv-campo">Estado
+      <select id="al-estado">
+        <option value="pagada">Con acceso</option>
+        <option value="pendiente_pago">No terminaron de pagar</option>
+        <option value="devuelta">Devueltas</option>
+        <option value="todas">Todas</option>
+      </select>
+    </label>
+  </div>
+  <div id="al-lista"><p class="ag-vacia">Cargando…</p></div>
+
+  <details class="al-alta" id="al-alta">
+    <summary><h3>Dar acceso a mano</h3><span class="nv-ayuda">Si pagó por transferencia o es un regalo</span></summary>
+    <form id="al-form" class="al-form" novalidate>
+      <label class="nv-campo">Curso
+        <select name="producto" required>
+          {productos.map((p) => (
+            <option value={p.id} data-precio={p.precio ?? ''}>{p.titulo}{p.precio ? ` ($${p.precio.toLocaleString('es-UY')})` : ''}</option>
+          ))}
+        </select>
+      </label>
+      <label class="nv-campo">Nombre
+        <input name="nombre" autocomplete="off" required />
+      </label>
+      <label class="nv-campo">Email <small>(ahí le llega el acceso)</small>
+        <input name="email" type="email" autocomplete="off" required />
+      </label>
+      <label class="nv-campo">WhatsApp <small>(opcional)</small>
+        <input name="telefono" type="tel" inputmode="tel" autocomplete="off" />
+      </label>
+      <label class="nv-campo">Monto que pagó <small>(vacío = precio del curso; 0 si es regalo)</small>
+        <input name="monto" inputmode="numeric" autocomplete="off" />
+      </label>
+      <label class="nv-campo">Nota <small>(opcional)</small>
+        <input name="nota" autocomplete="off" placeholder="Ej.: transferencia BROU 3/12" />
+      </label>
+      <div class="al-form__acciones">
+        <button type="submit" class="btn btn--primary btn--sm">Dar acceso y mandarle el mail</button>
+        <p id="al-msg" class="nv-ayuda" role="status"></p>
+      </div>
+    </form>
+  </details>
+</section>
+
+<script>
+  (() => {
+    const lista = document.getElementById('al-lista');
+    if (!lista) return;
+    const resumen = document.getElementById('al-resumen')!;
+    const q = document.getElementById('al-q') as HTMLInputElement;
+    const est = document.getElementById('al-estado') as HTMLSelectElement;
+    const form = document.getElementById('al-form') as HTMLFormElement;
+    const msg = document.getElementById('al-msg')!;
+    const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    const fecha = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('es-UY', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Montevideo' }) : '—';
+    const pesos = (n: unknown) => n == null ? '—' : '$' + Math.round(Number(n)).toLocaleString('es-UY');
+    const ESTADO: Record<string, string> = { pagada: 'Con acceso', pendiente_pago: 'Sin pagar', devuelta: 'Devuelta' };
+    // 098 123 456 → 59898123456 (para wa.me)
+    const wa = (tel: string | null) => {
+      const d = String(tel ?? '').replace(/\D/g, '');
+      if (!d) return null;
+      if (d.startsWith('598')) return d;
+      return d.startsWith('0') ? '598' + d.slice(1) : '598' + d;
+    };
+
+    type Alumna = {
+      id: string; curso_nombre: string; nombre: string; email: string; telefono: string | null;
+      monto_esperado: string; mp_monto: string | null; mp_cuotas: number | null; estado: string;
+      forma_pago: string; nota: string | null; created_at: string; pagado_at: string | null;
+      acceso_enviado_at: string | null; link: string | null;
+    };
+    let filas: Alumna[] = [];
+    let cargada = false;
+    let armado: string | null = null;
+    const abiertos = new Set<string>();
+
+    function pintar() {
+      if (!filas.length) { lista!.innerHTML = '<p class="ag-vacia">No hay alumnas con ese filtro.</p>'; return; }
+      lista!.innerHTML = `<ul class="al-lista">${filas.map((f) => {
+        const tel = wa(f.telefono);
+        const msgWa = f.link ? encodeURIComponent(`Hola ${f.nombre.split(' ')[0]}! Este es tu link para entrar a ${f.curso_nombre}: ${f.link}`) : '';
+        const pago = f.forma_pago === 'manual'
+          ? `${pesos(f.monto_esperado)} · a mano`
+          : `${pesos(f.mp_monto ?? f.monto_esperado)} · Mercado Pago${f.mp_cuotas && f.mp_cuotas > 1 ? ` en ${f.mp_cuotas} cuotas` : ''}`;
+        return `<li class="al-fila" data-id="${esc(f.id)}">
+          <div class="al-fila__quien">
+            <strong>${esc(f.nombre)}</strong>
+            <span>${esc(f.email)}${f.telefono ? ' · ' + esc(f.telefono) : ''}</span>
+          </div>
+          <div class="al-fila__que">
+            <strong>${esc(f.curso_nombre)}</strong>
+            <span>${pago} · ${fecha(f.pagado_at ?? f.created_at)}</span>
+            ${f.nota ? `<span>${esc(f.nota)}</span>` : ''}
+          </div>
+          <div class="al-fila__estado">
+            <span class="nv-estado ${f.estado === 'pagada' ? 'is-pub' : ''}">${ESTADO[f.estado] || esc(f.estado)}</span>
+            ${f.estado === 'pagada' ? `<span class="al-env">${f.acceso_enviado_at ? 'Mail enviado ' + fecha(f.acceso_enviado_at) : 'Mail sin enviar'}</span>` : ''}
+          </div>
+          ${f.link ? `<div class="al-fila__acc">
+            <button type="button" class="gs-rec" data-reenviar>${armado === f.id ? 'Tocá de nuevo para enviar' : 'Reenviar acceso'}</button>
+            <button type="button" class="gs-rec" data-link>Ver link</button>
+            ${tel ? `<a class="gs-rec" href="https://wa.me/${tel}?text=${msgWa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+          </div>
+          <div class="al-link" ${abiertos.has(f.id) ? '' : 'hidden'}>
+            <input type="text" readonly value="${esc(f.link)}" aria-label="Link de acceso de ${esc(f.nombre)}" />
+            <button type="button" class="gs-rec" data-copiar>Copiar</button>
+          </div>` : ''}
+        </li>`;
+      }).join('')}</ul>`;
+    }
+
+    async function cargar() {
+      cargada = true;
+      const p = new URLSearchParams({ estado: est.value });
+      if (q.value.trim()) p.set('q', q.value.trim());
+      try {
+        const res = await fetch('/api/admin/alumnas?' + p.toString());
+        if (res.status === 401) throw new Error('Tu sesión expiró. Recargá la página e ingresá de nuevo.');
+        const d = await res.json();
+        if (!d.ok) throw new Error(d.error || 'No se pudo leer la lista.');
+        filas = d.alumnas;
+        const r = d.resumen ?? { ventas: 0, total: 0 };
+        resumen.innerHTML = `<span><strong>${r.ventas}</strong> ${r.ventas === 1 ? 'alumna con acceso' : 'alumnas con acceso'}</span><span><strong>${pesos(r.total)}</strong> cobrado</span>`;
+        pintar();
+      } catch (err) { lista!.innerHTML = `<p class="ag-vacia">${esc((err as Error).message)}</p>`; }
+    }
+
+    let t: ReturnType<typeof setTimeout>;
+    q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(cargar, 300); });
+    est.addEventListener('change', cargar);
+    const tab = document.querySelector<HTMLButtonElement>('.tab[data-ir="alumnas"]');
+    tab?.addEventListener('click', () => { if (!cargada) cargar(); });
+    if (tab?.getAttribute('aria-current') === 'true') cargar();
+
+    lista.addEventListener('click', async (ev) => {
+      const el = ev.target as HTMLElement;
+      const id = el.closest<HTMLElement>('.al-fila')?.dataset.id;
+      if (!id) return;
+
+      if (el.closest('[data-link]')) {
+        abiertos.has(id) ? abiertos.delete(id) : abiertos.add(id);
+        pintar();
+        lista!.querySelector<HTMLInputElement>(`.al-fila[data-id="${id}"] .al-link input`)?.select();
+        return;
+      }
+
+      const copiar = el.closest<HTMLButtonElement>('[data-copiar]');
+      if (copiar) {
+        const input = copiar.parentElement!.querySelector('input')!;
+        input.select();
+        try { await navigator.clipboard.writeText(input.value); copiar.textContent = '¡Copiado!'; }
+        catch { copiar.textContent = 'Seleccionado: copialo'; }
+        setTimeout(() => { copiar.textContent = 'Copiar'; }, 2500);
+        return;
+      }
+
+      // Reenviar en dos toques (sin confirm(), que el navegador del panel puede bloquear).
+      const btn = el.closest<HTMLButtonElement>('[data-reenviar]');
+      if (!btn) return;
+      if (armado !== id) { armado = id; pintar(); setTimeout(() => { if (armado === id) { armado = null; pintar(); } }, 6000); return; }
+      armado = null; btn.disabled = true; btn.textContent = 'Enviando…';
+      try {
+        const res = await fetch('/api/admin/alumnas', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accion: 'reenviar', id }) });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) throw new Error(d.error || 'No se pudo enviar.');
+        const f = filas.find((x) => x.id === id);
+        if (f) f.acceso_enviado_at = new Date().toISOString();
+        pintar();
+      } catch (err) { alert((err as Error).message); pintar(); }
+    });
+
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      const btn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      btn.disabled = true; msg.textContent = 'Guardando…';
+      try {
+        const res = await fetch('/api/admin/alumnas', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ accion: 'alta', ...Object.fromEntries(fd), monto: String(fd.get('monto') ?? '').replace(/[\s.$]/g, '') }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) throw new Error(d.error || 'No se pudo dar el acceso.');
+        msg.textContent = d.enviado ? 'Listo: ya tiene acceso y le mandamos el mail.' : 'Tiene acceso, pero el mail no salió: mandale el link por WhatsApp.';
+        form.reset();
+        est.value = 'pagada';
+        await cargar();
+      } catch (err) { msg.textContent = (err as Error).message; }
+      btn.disabled = false;
+    });
+  })();
+</script>
+
+<style is:global>
+  /* Alumnas (Formación). La lista la arma el JS → estilos globales. */
+  .al-cifras { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; font-size: 0.92rem; color: var(--ink-soft); margin: 1rem 0 0.4rem; }
+  .al-cifras strong { color: var(--ink); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  .al-filtros { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: end; margin: 1rem 0; }
+  .al-q { flex: 1 1 240px; }
+  .al-lista { list-style: none; margin: 0; padding: 0; }
+  .al-fila { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.4fr) 9.5rem; gap: 0.4rem 1rem; align-items: start; padding: 0.8rem 0; border-top: 1px solid var(--sand); }
+  .al-fila__quien, .al-fila__que, .al-fila__estado { display: grid; gap: 0.15rem; min-width: 0; }
+  .al-fila__quien span, .al-fila__que span { font-size: 0.85rem; color: var(--ink-soft); overflow-wrap: anywhere; }
+  .al-fila__estado { justify-items: end; }
+  .al-env { font-size: 0.78rem; color: var(--ink-soft); }
+  .al-fila__acc { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; margin-left: -0.3rem; }
+  .al-link { grid-column: 1 / -1; display: flex; gap: 0.5rem; align-items: center; }
+  .al-link[hidden] { display: none; }
+  .al-link input { flex: 1; min-width: 0; font: inherit; font-size: 0.85rem; padding: 0.45rem 0.6rem; border: 1px solid var(--sand); border-radius: var(--radius-sm); background: var(--cream); }
+  .al-alta { margin-top: 1.8rem; border-top: 1px solid var(--sand); padding-top: 1rem; }
+  .al-alta summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; }
+  .al-alta summary h3 { margin: 0; display: inline; }
+  .al-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0.9rem; margin-top: 1rem; }
+  .al-form small { font-weight: 400; color: var(--ink-soft); }
+  .al-form input, .al-form select { font: inherit; font-weight: 400; padding: 0.6rem 0.75rem; border: 1px solid var(--sand); border-radius: var(--radius-sm); background: var(--white); }
+  .al-form__acciones { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; }
+  .al-form__acciones p { margin: 0; }
+  @media (max-width: 640px) {
+    .al-fila { grid-template-columns: 1fr; }
+    .al-fila__estado { justify-items: start; grid-auto-flow: column; gap: 0.6rem; align-items: center; }
+  }
+</style>

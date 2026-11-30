@@ -1,0 +1,164 @@
+---
+import Base from '../../layouts/Base.astro';
+import Nav from '../../components/Nav.astro';
+import Footer from '../../components/Footer.astro';
+import WhatsappFloat from '../../components/WhatsappFloat.astro';
+import { CURSOS, PACKS, aLaVenta, cursosDePack, precioSeparado } from '../../data/cursos';
+import { formacionActiva } from '../../lib/cursos';
+import { formatMonto } from '../../lib/compras';
+
+// Mientras la sección esté apagada, no se indexa (se puede mostrar a Ceci igual).
+const activa = formacionActiva();
+---
+
+<Base
+  title="Formación"
+  description="Cursos de Cecilia Gutiérrez, cosmetóloga médica: aprendé a leer tu piel, armar una rutina con criterio y maquillarte cuidando tu barrera cutánea."
+  path="/formacion"
+  noindex={!activa}
+>
+  <Nav />
+  <main class="formacion" id="contenido">
+    <div class="container">
+      <span class="eyebrow">Formación</span>
+      <h1>Aprender a cuidar tu piel, con criterio propio</h1>
+      <p class="lead">
+        Cursos cortos pensados desde la cosmetología médica para que entiendas tu piel, elijas mejor lo que usás y
+        dejes de depender de las tendencias.
+      </p>
+
+      <ul class="cursos">
+        {CURSOS.map((c) => (
+          <li class="card curso">
+            <p class="curso__meta">
+              <span>{c.formato}</span>
+              <span>{c.duracion}</span>
+            </p>
+            <h2><a href={`/formacion/${c.id}`}>{c.titulo}</a></h2>
+            <p>{c.bajada}</p>
+            <p class="curso__precio">
+              {activa && aLaVenta(c) ? formatMonto(c.precio as number, 'UYU') : 'Inscripciones próximamente'}
+            </p>
+            <a class="btn btn--ghost" href={`/formacion/${c.id}`}>Ver el programa</a>
+          </li>
+        ))}
+      </ul>
+
+      {activa &&
+        PACKS.filter(aLaVenta).map((p) => (
+          <section class="card pack">
+            <div>
+              <span class="eyebrow">Pack · {cursosDePack(p).length} cursos</span>
+              <h2>{p.titulo}</h2>
+              <p>{p.bajada}</p>
+            </div>
+            <div class="pack__compra">
+              <p class="curso__precio">{formatMonto(p.precio, 'UYU')}</p>
+              {precioSeparado(p) > p.precio && (
+                <p class="pack__ahorro">
+                  Por separado <s>{formatMonto(precioSeparado(p), 'UYU')}</s> · ahorrás{' '}
+                  {formatMonto(precioSeparado(p) - p.precio, 'UYU')}
+                </p>
+              )}
+              <a class="btn btn--primary" href={`/formacion/${p.id}`}>Ver el pack</a>
+            </div>
+          </section>
+        ))}
+
+      <p class="formacion__nota">
+        Los cursos tienen fines educativos y no reemplazan una consulta personalizada ni médica cuando haga falta. Si querés que miremos tu caso,
+        podés <a href="/reservar">reservar una consulta</a>.
+      </p>
+    </div>
+  </main>
+  <Footer />
+  <WhatsappFloat />
+</Base>
+
+<style>
+  .formacion {
+    padding-block: calc(var(--space) + 40px) var(--space);
+  }
+  .formacion h1 {
+    max-width: 22ch;
+  }
+  .cursos {
+    list-style: none;
+    padding: 0;
+    margin: 2.5rem 0 0;
+    display: grid;
+    gap: 1.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  }
+  .curso {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .curso h2 {
+    margin: 0;
+  }
+  .curso h2 a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .curso p {
+    margin: 0;
+    color: var(--ink-soft);
+  }
+  .curso__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--sage-deep) !important;
+  }
+  .curso__precio {
+    margin-top: auto !important;
+    font-family: var(--font-serif);
+    font-size: 1.25rem;
+    color: var(--ink) !important;
+  }
+  .curso .btn {
+    align-self: flex-start;
+  }
+  .pack {
+    margin-top: 1.5rem;
+    display: grid;
+    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  @media (max-width: 760px) {
+    .pack {
+      grid-template-columns: 1fr;
+    }
+  }
+  .pack h2 {
+    margin: 0 0 0.5rem;
+  }
+  .pack p {
+    margin: 0;
+    color: var(--ink-soft);
+  }
+  .pack .eyebrow {
+    margin-bottom: 0.5rem;
+  }
+  .pack__compra {
+    display: grid;
+    gap: 0.5rem;
+    justify-items: start;
+  }
+  .pack__ahorro {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--sage-deep) !important;
+  }
+  .formacion__nota {
+    margin-top: 2.5rem;
+    font-size: 0.92rem;
+    color: var(--ink-soft);
+    max-width: 65ch;
+  }
+</style>
