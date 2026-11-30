@@ -6,12 +6,13 @@
  * Lo que recibe la alumna al pagar es lo de `materiales` (cuaderno/manual como
  * página imprimible + videos cuando estén grabados).
  *
- * PENDIENTE CON CECI (no inventar):
- *  - `precio` de cada curso (null = se muestra "Inscripciones próximamente" y no se cobra).
- *  - ¿Se venden por separado o como un solo programa/módulos? El catálogo ya
- *    admite ambos: cada curso es un producto, y se puede sumar un "pack".
- *  - Videos: dónde se suben (Vimeo/YouTube no listado) → `url` de cada clase.
- *  - Automaquillaje: ¿taller presencial (2 h, con fecha y cupo) u online grabado (60 min)?
+ * Definido por Ceci (30-nov-2026):
+ *  - Precios FINALES en pesos (sin sumar el 10% de Mercado Pago aparte):
+ *    Aprende a Ver tu Ser $1.800 · Automaquillaje Consciente $2.100 · Pack ambos $3.500.
+ *  - Se venden por separado y además como Pack (ver PACKS).
+ *  - Automaquillaje: online grabado (60 min + manual), compra automática.
+ *  - Videos: YouTube "No listado", incrustados en la página de acceso. Cargar el
+ *    link en `url` de cada clase; mientras sea null dice "Disponible muy pronto".
  */
 
 export type Clase = {
@@ -37,8 +38,6 @@ export type Curso = {
   clases: Clase[];
   /** Id del material descargable (ver MATERIALES). */
   material: keyof typeof MATERIALES;
-  /** Taller con fecha: se vende cuando Ceci defina formato y fechas. */
-  esTaller?: boolean;
 };
 
 export const CURSOS: Curso[] = [
@@ -49,7 +48,7 @@ export const CURSOS: Curso[] = [
       'Criterio clínico para el cuidado consciente de tu piel. Un entrenamiento de 40 minutos para dejar de comprar por impulso, entender cómo funciona tu barrera cutánea y construir una rutina minimalista, efectiva y sin excesos.',
     formato: 'Curso online grabado',
     duracion: '4 clases · 40 minutos',
-    precio: null,
+    precio: 1800,
     paraQuien: [
       'Si tenés un nécessaire lleno de frascos a medio usar y sentís que tu piel sigue reactiva, deshidratada o sin luz.',
       'Si querés independizarte de las tendencias de redes y aprender a leer tu piel con criterio.',
@@ -96,10 +95,9 @@ export const CURSOS: Curso[] = [
     titulo: 'Automaquillaje Consciente',
     bajada:
       'Piel real y luz consciente. Aprendé a maquillarte desde el criterio de la cosmetología médica: preparar tu piel para que el maquillaje se funda de forma natural, revisar tu nécessaire para evitar compras innecesarias y resolver una rutina de 10 minutos.',
-    formato: 'Taller',
-    duracion: '4 bloques',
-    precio: null,
-    esTaller: true,
+    formato: 'Curso online grabado',
+    duracion: '4 clases · 60 minutos',
+    precio: 2100,
     paraQuien: [
       'Si sentís que la base se te cuartea, se oxida o te marca la textura.',
       'Si querés un maquillaje liviano que acompañe tu piel en vez de taparla.',
@@ -130,11 +128,15 @@ export const CURSOS: Curso[] = [
       },
     ],
     incluye: [
-      'Clase práctica paso a paso.',
-      'Revisión personalizada de tu kit de maquillaje.',
-      'Manual de clase de Automaquillaje Consciente.',
+      'Acceso a las 4 clases en video (60 minutos en total), paso a paso.',
+      'Manual descargable: del cuidado al color, guía de subtonos, tu kit cápsula de 7 esenciales y calendario de vencimientos.',
     ],
-    clases: [],
+    clases: [
+      { titulo: 'Clase 1 — Preparación de la piel', minutos: 15, descripcion: 'Compatibilidad entre productos y el protocolo antes del color.', url: null },
+      { titulo: 'Clase 2 — Piel real y corrección selectiva', minutos: 20, descripcion: 'Subtonos, neutralización y bases livianas solo donde hace falta.', url: null },
+      { titulo: 'Clase 3 — Luz, volumen y mirada', minutos: 15, descripcion: 'Rubor, contorno e iluminación en crema; cejas y pestañas.', url: null },
+      { titulo: 'Clase 4 — Higiene y nécessaire de color', minutos: 10, descripcion: 'Brochas, vencimientos (PAO) y el kit cápsula de 7 esenciales.', url: null },
+    ],
     material: 'manual-automaquillaje',
   },
 ];
@@ -142,22 +144,54 @@ export const CURSOS: Curso[] = [
 export const cursoPorId = (id: unknown): Curso | null =>
   typeof id === 'string' ? (CURSOS.find((c) => c.id === id) ?? null) : null;
 
+/* ------------------------------------------------------------------ */
+/* Packs: varios cursos juntos con precio con beneficio                 */
+/* ------------------------------------------------------------------ */
+
+export type Pack = { id: string; titulo: string; bajada: string; precio: number; cursos: string[] };
+
+export const PACKS: Pack[] = [
+  {
+    id: 'pack-completo',
+    titulo: 'Pack Formación completa',
+    bajada:
+      'Los dos cursos juntos: aprendé a leer tu piel y armar una rutina con criterio, y a maquillarte cuidando tu barrera cutánea.',
+    precio: 3500,
+    cursos: ['aprende-a-ver-tu-ser', 'automaquillaje-consciente'],
+  },
+];
+
+export const packPorId = (id: unknown): Pack | null =>
+  typeof id === 'string' ? (PACKS.find((p) => p.id === id) ?? null) : null;
+
+export const cursosDePack = (p: Pack): Curso[] => p.cursos.map(cursoPorId).filter((c): c is Curso => !!c);
+
+/** Lo que suman los cursos del pack comprados por separado (para mostrar el ahorro). */
+export const precioSeparado = (p: Pack) => cursosDePack(p).reduce((t, c) => t + (c.precio ?? 0), 0);
+
 /**
- * Precio de PRUEBA, solo en previews de Vercel (FORMACION_PRECIO_PRUEBA, ej. 100):
- * permite probar el flujo de compra antes de que Ceci defina los precios.
- * En producción no existe: sin `precio` real, el curso no se vende.
+ * Lo que se puede comprar (un curso o un pack): id, nombre, precio y los cursos
+ * a los que da acceso. Lo usan el API de compra y la página de acceso.
  */
-export function precioDePrueba(): number | null {
-  if (process.env.VERCEL_ENV !== 'preview') return null;
-  const n = Number(process.env.FORMACION_PRECIO_PRUEBA);
-  return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+export type Producto = { id: string; titulo: string; precio: number | null; cursos: Curso[] };
+
+export function productoFormacion(id: unknown): Producto | null {
+  const c = cursoPorId(id);
+  if (c) return { id: c.id, titulo: c.titulo, precio: c.precio, cursos: [c] };
+  const p = packPorId(id);
+  if (p) return { id: p.id, titulo: p.titulo, precio: p.precio, cursos: cursosDePack(p) };
+  return null;
 }
 
-/** Precio con el que se vende el curso (el real, o el de prueba en un preview). */
-export const precioDe = (c: Curso): number | null => c.precio ?? precioDePrueba();
+/** ¿Se puede comprar online? Necesita precio. */
+export const aLaVenta = (p: { precio: number | null }) => (p.precio ?? 0) > 0;
 
-/** ¿Se puede comprar online ya? Necesita precio y no ser un taller sin fechas. */
-export const cursoALaVenta = (c: Curso) => (precioDe(c) ?? 0) > 0 && !c.esTaller;
+/** Id del video de YouTube a partir del link (watch, youtu.be, shorts, live o embed). */
+export function idYoutube(url: string | null): string | null {
+  if (!url) return null;
+  const m = url.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
 
 /* ------------------------------------------------------------------ */
 /* Materiales que recibe la alumna (página imprimible en /formacion/acceso) */

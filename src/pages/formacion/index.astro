@@ -3,7 +3,7 @@ import Base from '../../layouts/Base.astro';
 import Nav from '../../components/Nav.astro';
 import Footer from '../../components/Footer.astro';
 import WhatsappFloat from '../../components/WhatsappFloat.astro';
-import { CURSOS, cursoALaVenta, precioDe } from '../../data/cursos';
+import { CURSOS, PACKS, aLaVenta, cursosDePack, precioSeparado } from '../../data/cursos';
 import { formacionActiva } from '../../lib/cursos';
 import { formatMonto } from '../../lib/compras';
 
@@ -37,12 +37,33 @@ const activa = formacionActiva();
             <h2><a href={`/formacion/${c.id}`}>{c.titulo}</a></h2>
             <p>{c.bajada}</p>
             <p class="curso__precio">
-              {activa && cursoALaVenta(c) ? formatMonto(precioDe(c) as number, 'UYU') : 'Inscripciones próximamente'}
+              {activa && aLaVenta(c) ? formatMonto(c.precio as number, 'UYU') : 'Inscripciones próximamente'}
             </p>
             <a class="btn btn--ghost" href={`/formacion/${c.id}`}>Ver el programa</a>
           </li>
         ))}
       </ul>
+
+      {activa &&
+        PACKS.filter(aLaVenta).map((p) => (
+          <section class="card pack">
+            <div>
+              <span class="eyebrow">Pack · {cursosDePack(p).length} cursos</span>
+              <h2>{p.titulo}</h2>
+              <p>{p.bajada}</p>
+            </div>
+            <div class="pack__compra">
+              <p class="curso__precio">{formatMonto(p.precio, 'UYU')}</p>
+              {precioSeparado(p) > p.precio && (
+                <p class="pack__ahorro">
+                  Por separado <s>{formatMonto(precioSeparado(p), 'UYU')}</s> · ahorrás{' '}
+                  {formatMonto(precioSeparado(p) - p.precio, 'UYU')}
+                </p>
+              )}
+              <a class="btn btn--primary" href={`/formacion/${p.id}`}>Ver el pack</a>
+            </div>
+          </section>
+        ))}
 
       <p class="formacion__nota">
         Los cursos tienen fines educativos y no reemplazan una consulta personalizada. Si querés que miremos tu caso,
@@ -101,6 +122,38 @@ const activa = formacionActiva();
   }
   .curso .btn {
     align-self: flex-start;
+  }
+  .pack {
+    margin-top: 1.5rem;
+    display: grid;
+    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  @media (max-width: 760px) {
+    .pack {
+      grid-template-columns: 1fr;
+    }
+  }
+  .pack h2 {
+    margin: 0 0 0.5rem;
+  }
+  .pack p {
+    margin: 0;
+    color: var(--ink-soft);
+  }
+  .pack .eyebrow {
+    margin-bottom: 0.5rem;
+  }
+  .pack__compra {
+    display: grid;
+    gap: 0.5rem;
+    justify-items: start;
+  }
+  .pack__ahorro {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--sage-deep) !important;
   }
   .formacion__nota {
     margin-top: 2.5rem;

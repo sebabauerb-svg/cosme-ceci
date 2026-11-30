@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { getSql } from '../../../lib/db';
 import { crearPreferencia, mpConfigurado, origenPublico } from '../../../lib/mercadopago';
 import { MAX_CUOTAS } from '../../../lib/compras';
-import { cursoPorId, cursoALaVenta, precioDe } from '../../../data/cursos';
+import { productoFormacion, aLaVenta } from '../../../data/cursos';
 import { ensureCursos, formacionActiva, nuevoToken, PREFIJO_REF } from '../../../lib/cursos';
 
 export const prerender = false;
@@ -38,8 +38,8 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (!formacionActiva()) return json({ error: 'Las inscripciones todavía no están abiertas.' }, 403);
 
   const body = (await request.json().catch(() => null)) as any;
-  const curso = cursoPorId(body?.curso);
-  if (!curso || !cursoALaVenta(curso)) return json({ error: 'Este curso no está a la venta todavía.' }, 400);
+  const curso = productoFormacion(body?.curso);
+  if (!curso || !aLaVenta(curso)) return json({ error: 'Este curso no está a la venta todavía.' }, 400);
 
   const nombre = String(body?.nombre ?? '').trim().slice(0, 120);
   const email = String(body?.email ?? '').trim().toLowerCase().slice(0, 200);
@@ -51,7 +51,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
 
   const sql = getSql();
   await ensureCursos(sql);
-  const precio = precioDe(curso) as number;
+  const precio = curso.precio as number;
   const ins = (await sql`
     insert into inscripciones_cursos (curso_id, curso_nombre, nombre, email, telefono, monto_esperado, moneda, token_acceso)
     values (${curso.id}, ${curso.titulo}, ${nombre}, ${email}, ${telefono}, ${precio}, 'UYU', ${nuevoToken()})
@@ -61,7 +61,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
 
   try {
     const pref = await crearPreferencia({
-      titulo: `Curso: ${curso.titulo}`,
+      titulo: curso.cursos.length > 1 ? curso.titulo : `Curso: ${curso.titulo}`,
       precio,
       reservaId: id,
       referencia: `${PREFIJO_REF}${id}`,

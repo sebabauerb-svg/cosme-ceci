@@ -2,11 +2,12 @@
 import Base from '../../../layouts/Base.astro';
 import { getSql } from '../../../lib/db';
 import { ensureCursos } from '../../../lib/cursos';
-import { cursoPorId, MATERIALES, type Material } from '../../../data/cursos';
+import { productoFormacion, MATERIALES, idYoutube } from '../../../data/cursos';
 import { site, whatsappLink } from '../../../data/site';
 
 // Página personal de la alumna: el link le llega por email al pagar.
 // No se indexa y se arma en el servidor (el material no está en ninguna página pública).
+// Un pack da acceso a todos sus cursos en esta misma página.
 export const prerender = false;
 
 const token = String(Astro.params.token ?? '');
@@ -23,19 +24,20 @@ if (/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
     console.error('Acceso a curso:', e instanceof Error ? e.message : e);
   }
 }
-const curso = ins?.estado === 'pagada' ? cursoPorId(ins.curso_id) : null;
-const material: Material | null = curso ? MATERIALES[curso.material] : null;
-if (!curso) Astro.response.status = 404;
+const producto = ins?.estado === 'pagada' ? productoFormacion(ins.curso_id) : null;
+const cursos = producto?.cursos ?? [];
+const varios = cursos.length > 1;
+if (!producto) Astro.response.status = 404;
 Astro.response.headers.set('cache-control', 'private, no-store');
 const primerNombre = String(ins?.nombre ?? '').split(' ')[0];
 ---
 
-<Base title={curso ? curso.titulo : 'Acceso al curso'} path="/formacion" noindex>
+<Base title={producto ? producto.titulo : 'Acceso al curso'} path="/formacion" noindex>
   <main class="acceso" id="contenido">
     <div class="container">
       <a class="acceso__marca" href="/">{site.marca.nombre} · {site.marca.subtitulo}</a>
 
-      {!curso ? (
+      {!producto ? (
         <section class="card acceso__vacio">
           <h1>No encontramos este acceso</h1>
           <p>
@@ -49,96 +51,139 @@ const primerNombre = String(ins?.nombre ?? '').split(' ')[0];
       ) : (
         <>
           <header class="acceso__hero no-print">
-            <span class="eyebrow">Tu curso</span>
-            <h1>{curso.titulo}</h1>
+            <span class="eyebrow">{varios ? 'Tus cursos' : 'Tu curso'}</span>
+            <h1>{producto.titulo}</h1>
             <p class="lead">Hola{primerNombre ? `, ${primerNombre}` : ''}. Este es tu espacio: volvé cuando quieras con el link de tu email.</p>
+            {varios && (
+              <nav class="acceso__indice" aria-label="Tus cursos">
+                {cursos.map((c) => <a href={`#${c.id}`}>{c.titulo}</a>)}
+              </nav>
+            )}
           </header>
 
-          {curso.clases.length > 0 && (
-            <section class="no-print">
-              <h2>Clases</h2>
-              <ol class="clases">
-                {curso.clases.map((c) => (
-                  <li class="card">
-                    <div>
-                      <h3>{c.titulo}</h3>
-                      <p>{c.descripcion} · {c.minutos} min</p>
-                    </div>
-                    {c.url ? (
-                      <a class="btn btn--primary" href={c.url} target="_blank" rel="noopener">Ver la clase</a>
-                    ) : (
-                      <span class="clases__pronto">Disponible muy pronto</span>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
+          {cursos.map((curso) => {
+            const material = MATERIALES[curso.material];
+            return (
+              <div class="acceso__curso" id={curso.id} data-curso={curso.id}>
+                {varios && <h2 class="acceso__titulo no-print">{curso.titulo}</h2>}
 
-          {material && (
-            <section class="material">
-              <div class="material__cab no-print">
-                <h2>Tu material</h2>
-                <button type="button" class="btn btn--ghost" onclick="window.print()">Descargar en PDF</button>
-              </div>
-              <p class="material__ayuda no-print">
-                Tocá “Descargar en PDF” y elegí <em>Guardar como PDF</em>, o imprimilo para completarlo a mano.
-              </p>
-
-              <article class="doc">
-                <header class="doc__cab">
-                  <h2>{material.titulo}</h2>
-                  <p>{material.subtitulo}</p>
-                  <p>{site.profesional.nombre} · cgcosmetologiamedica.com</p>
-                </header>
-                {material.secciones.map((s) =>
-                  s.tipo === 'tabla' ? (
-                    <section class="doc__sec">
-                      <h3>{s.tabla.titulo}</h3>
-                      {s.tabla.intro && <p>{s.tabla.intro}</p>}
-                      <div class="doc__tabla">
-                        <table>
-                          <thead>
-                            <tr>{s.tabla.columnas.map((c) => <th>{c}</th>)}</tr>
-                          </thead>
-                          <tbody>
-                            {s.tabla.filas.map((f) => (
-                              <tr>{f.map((celda) => <td>{celda}</td>)}</tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </section>
-                  ) : s.tipo === 'pasos' ? (
-                    <section class="doc__sec">
-                      <h3>{s.titulo}</h3>
-                      {s.intro && <p>{s.intro}</p>}
-                      <ol class="doc__pasos">
-                        {s.pasos.map((p) => (
-                          <li><strong>{p.titulo}.</strong> {p.texto}</li>
-                        ))}
-                      </ol>
-                    </section>
-                  ) : (
-                    <section class="doc__sec">
-                      <h3>{s.titulo}</h3>
-                      <p>{s.texto}</p>
-                    </section>
-                  )
+                {curso.clases.length > 0 && (
+                  <section class="no-print">
+                    <h2>Clases</h2>
+                    <ol class="clases">
+                      {curso.clases.map((c) => {
+                        const yt = idYoutube(c.url);
+                        return (
+                          <li class="card">
+                            <div class="clases__info">
+                              <div>
+                                <h3>{c.titulo}</h3>
+                                <p>{c.descripcion} · {c.minutos} min</p>
+                              </div>
+                              {!yt && <span class="clases__pronto">Disponible muy pronto</span>}
+                            </div>
+                            {yt && (
+                              <div class="clases__video">
+                                <iframe
+                                  src={`https://www.youtube-nocookie.com/embed/${yt}?rel=0&modestbranding=1`}
+                                  title={c.titulo}
+                                  loading="lazy"
+                                  allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                                  referrerpolicy="strict-origin-when-cross-origin"
+                                  allowfullscreen
+                                ></iframe>
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </section>
                 )}
-                <p class="doc__pie">Material de uso personal. Tiene fines educativos y no reemplaza una consulta personalizada.</p>
-              </article>
-            </section>
-          )}
+
+                <section class="material">
+                  <div class="material__cab no-print">
+                    <h2>{varios ? `Material: ${curso.titulo}` : 'Tu material'}</h2>
+                    <button type="button" class="btn btn--ghost" data-imprimir={curso.id}>Descargar en PDF</button>
+                  </div>
+                  <p class="material__ayuda no-print">
+                    Tocá “Descargar en PDF” y elegí <em>Guardar como PDF</em>, o imprimilo para completarlo a mano.
+                  </p>
+
+                  <article class="doc">
+                    <header class="doc__cab">
+                      <h2>{material.titulo}</h2>
+                      <p>{material.subtitulo}</p>
+                      <p>{site.profesional.nombre} · cgcosmetologiamedica.com</p>
+                    </header>
+                    {material.secciones.map((s) =>
+                      s.tipo === 'tabla' ? (
+                        <section class="doc__sec">
+                          <h3>{s.tabla.titulo}</h3>
+                          {s.tabla.intro && <p>{s.tabla.intro}</p>}
+                          <div class="doc__tabla">
+                            <table>
+                              <thead>
+                                <tr>{s.tabla.columnas.map((c) => <th>{c}</th>)}</tr>
+                              </thead>
+                              <tbody>
+                                {s.tabla.filas.map((f) => (
+                                  <tr>{f.map((celda) => <td>{celda}</td>)}</tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </section>
+                      ) : s.tipo === 'pasos' ? (
+                        <section class="doc__sec">
+                          <h3>{s.titulo}</h3>
+                          {s.intro && <p>{s.intro}</p>}
+                          <ol class="doc__pasos">
+                            {s.pasos.map((p) => (
+                              <li><strong>{p.titulo}.</strong> {p.texto}</li>
+                            ))}
+                          </ol>
+                        </section>
+                      ) : (
+                        <section class="doc__sec">
+                          <h3>{s.titulo}</h3>
+                          <p>{s.texto}</p>
+                        </section>
+                      )
+                    )}
+                    <p class="doc__pie">Material de uso personal. Tiene fines educativos y no reemplaza una consulta personalizada.</p>
+                  </article>
+                </section>
+              </div>
+            );
+          })}
 
           <p class="acceso__ayuda no-print">
-            ¿Dudas o querés que miremos tu caso? <a href={whatsappLink(`Hola Ceci, hice el curso ${curso.titulo} y tengo una consulta.`)} target="_blank" rel="noopener">Escribinos por WhatsApp</a> o <a href="/reservar">reservá una consulta</a>.
+            ¿Dudas o querés que miremos tu caso? <a href={whatsappLink(`Hola Ceci, hice ${producto.titulo} y tengo una consulta.`)} target="_blank" rel="noopener">Escribinos por WhatsApp</a> o <a href="/reservar">reservá una consulta</a>.
           </p>
         </>
       )}
     </div>
   </main>
 </Base>
+
+<script>
+  // "Descargar en PDF": imprime solo el material de ese curso (en un pack hay dos).
+  document.querySelectorAll<HTMLButtonElement>('[data-imprimir]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const id = b.dataset.imprimir;
+      const otros = Array.from(document.querySelectorAll<HTMLElement>('.acceso__curso')).filter(
+        (el) => el.dataset.curso !== id
+      );
+      otros.forEach((el) => el.classList.add('no-imprimir'));
+      window.addEventListener('afterprint', () => otros.forEach((el) => el.classList.remove('no-imprimir')), {
+        once: true,
+      });
+      window.print();
+    })
+  );
+</script>
+
 
 <style>
   .acceso {
@@ -157,9 +202,30 @@ const primerNombre = String(ins?.nombre ?? '').split(' ')[0];
   .acceso__hero h1 {
     margin: 0 0 0.75rem;
   }
-  .acceso section + section,
-  .acceso__hero + section {
+  .acceso section + section {
     margin-top: 3rem;
+  }
+  .acceso__curso {
+    margin-top: 3.5rem;
+  }
+  .acceso__curso + .acceso__curso {
+    padding-top: 3.5rem;
+    border-top: 1px solid var(--sand);
+  }
+  .acceso__titulo {
+    font-size: clamp(2.1rem, 4.5vw, 3rem);
+    margin: 0 0 1.5rem;
+  }
+  .acceso__indice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin-top: 1.25rem;
+  }
+  .acceso__indice a {
+    color: var(--sage-deep);
+    font-weight: 600;
+    text-decoration: none;
   }
   .clases {
     list-style: none;
@@ -168,12 +234,25 @@ const primerNombre = String(ins?.nombre ?? '').split(' ')[0];
     display: grid;
     gap: 1rem;
   }
-  .clases li {
+  .clases__info {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+  }
+  .clases__video {
+    margin-top: 1rem;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: var(--ink);
+  }
+  .clases__video iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
   }
   .clases h3 {
     margin: 0 0 0.25rem;
@@ -276,6 +355,7 @@ const primerNombre = String(ins?.nombre ?? '').split(' ')[0];
       background: #fff;
     }
     .no-print,
+    .no-imprimir,
     .acceso__marca,
     :global(.wa-float) {
       display: none !important;
