@@ -35,6 +35,17 @@ export const transferencia = {
 };
 
 /**
+ * Cuenta en DÓLARES del mismo titular (dato de Sebas, 4-dic-2026). Se muestra
+ * solo para transferir compras con precio en dólares (Club Premium); todo lo
+ * demás se transfiere a la cuenta en pesos de arriba. Mismo formato: con guión
+ * desde el BROU, todo junto desde otros bancos.
+ */
+export const transferenciaUsd = {
+  cuentaBrou: '001217532-00003',
+  cuentaOtrosBancos: '00121753200003',
+};
+
+/**
  * Concepto que Ceci le pide poner a la transferencia para poder identificarla.
  * La web lo completa con el nombre de quien reserva: "Seña Ana Pérez".
  */
@@ -85,14 +96,19 @@ export function hayDatosTransferencia(): boolean {
   return Boolean(transferencia.banco && transferencia.cuentaBrou);
 }
 
-/** Filas a mostrar (solo las cargadas), listas para render. */
-export function filasTransferencia(): Array<{ label: string; valor: string }> {
+/**
+ * Filas a mostrar (solo las cargadas), listas para render. Con moneda 'USD'
+ * muestra la cuenta en dólares (si está cargada; si no, la de siempre).
+ */
+export function filasTransferencia(moneda: string = 'UYU'): Array<{ label: string; valor: string }> {
+  const usd = moneda === 'USD' && !!transferenciaUsd.cuentaBrou;
   return [
     { label: 'Banco', valor: transferencia.banco },
     { label: 'Titular', valor: transferencia.titular },
-    { label: 'Cuenta (desde BROU)', valor: transferencia.cuentaBrou },
-    { label: 'Desde otros bancos', valor: transferencia.cuentaOtrosBancos },
-    { label: 'Tipo', valor: transferencia.tipo },
+    { label: 'Cuenta (desde BROU)', valor: usd ? transferenciaUsd.cuentaBrou : transferencia.cuentaBrou },
+    { label: 'Desde otros bancos', valor: usd ? transferenciaUsd.cuentaOtrosBancos : transferencia.cuentaOtrosBancos },
+    { label: 'Moneda', valor: usd ? 'Dólares (U$S)' : '' },
+    { label: 'Tipo', valor: usd ? '' : transferencia.tipo },
     { label: 'Cédula', valor: transferencia.ci },
   ].filter((f) => f.valor);
 }
