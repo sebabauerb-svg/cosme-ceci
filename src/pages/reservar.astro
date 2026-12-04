@@ -227,7 +227,7 @@ const senaLabel = fmt(SENA_UYU);
 
       <!-- Paso 2: Fecha y hora -->
       <section class="step" data-step="2" hidden aria-label="Elegí fecha y hora">
-        <h2 class="step__title">Elegí día y horario</h2>
+        <h2 class="step__title" id="titulo-fecha">Elegí día y horario</h2>
         <p class="step__elegido" id="elegido" hidden></p>
 
         <!-- Sede: solo para Consulta Presencial -->
@@ -447,6 +447,11 @@ const senaLabel = fmt(SENA_UYU);
         elegido.textContent = m.tratamientoId ? `${m.servicio} · ${m.precio}` : m.servicio;
         elegido.hidden = false;
       }
+      // Tratamiento completo: acá se elige solo la PRIMERA sesión; las siguientes
+      // las coordina Ceci (sin autogestión todavía).
+      const tituloFecha = $('#titulo-fecha');
+      if (tituloFecha) tituloFecha.textContent = m.modo === 'total' ? 'Elegí el día de tu primera sesión' : 'Elegí día y horario';
+      if (elegido && m.modo === 'total') elegido.textContent += ' · las siguientes sesiones las coordinamos con vos por WhatsApp';
       state.lugar = null;
       // El Club no agenda turno: ocultamos el paso "Fecha y hora" del indicador.
       const stepFecha = $('.booking__steps li[data-ind="2"]');
