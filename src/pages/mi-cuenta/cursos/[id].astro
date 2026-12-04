@@ -2,6 +2,7 @@
 import CuentaShell from '../../../components/cuenta/CuentaShell.astro';
 import ModulosCurso from '../../../components/formacion/ModulosCurso.astro';
 import MaterialDoc from '../../../components/formacion/MaterialDoc.astro';
+import CursoCabecera from '../../../components/formacion/CursoCabecera.astro';
 import { getSql, ensurePerfil } from '../../../lib/db';
 import { cuentaActiva, pacienteActual } from '../../../lib/cuenta';
 import { cursosDeFicha, ensureCursos, formacionActiva, progresoDeFicha } from '../../../lib/cursos';
@@ -26,11 +27,7 @@ const hechos = (await progresoDeFicha(sql, p.id))[curso.id] ?? [];
 
 <CuentaShell title={curso.titulo} nombre={p.nombre} activa="cursos">
   <a class="mcc__volver" href="/mi-cuenta/cursos">← Mis cursos</a>
-  <header class="mcc__cab">
-    <span class="eyebrow">{curso.categoria}</span>
-    <h2>{curso.titulo}</h2>
-    <p class="mc__meta">{curso.formato} · {curso.duracion}</p>
-  </header>
+  <CursoCabecera curso={curso} />
 
   <ModulosCurso curso={curso} hechos={hechos} />
 
@@ -45,8 +42,4 @@ const hechos = (await progresoDeFicha(sql, p.id))[curso.id] ?? [];
 
 <style is:global>
   .mcc__volver { display: inline-block; margin-bottom: 1rem; color: var(--sage-deep); font-weight: 600; text-decoration: none; font-size: 0.92rem; min-height: 44px; line-height: 44px; }
-  .mcc__cab { margin-bottom: 1.2rem; }
-  .mcc__cab .eyebrow { margin-bottom: 0.4rem; }
-  .mcc__cab h2 { margin: 0 0 0.3rem; font-size: clamp(1.6rem, 3.6vw, 2.1rem); }
-  .mcc__mat { margin-top: 2.4rem; }
 </style>

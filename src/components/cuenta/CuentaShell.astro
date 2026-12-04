@@ -13,8 +13,12 @@ interface Props {
   title: string;
   nombre?: string | null;
   activa?: 'turnos' | 'registro' | 'recomendaciones' | 'cursos';
+  /** Link personal de un curso (sin sesión): mismo diseño, sin pestañas ni "Salir". */
+  sinSesion?: boolean;
+  /** Título grande; por defecto "Hola, <nombre>" o "Entrá a tu cuenta". */
+  encabezado?: string;
 }
-const { title, nombre, activa } = Astro.props;
+const { title, nombre, activa, sinSesion = false, encabezado } = Astro.props;
 const primerNombre = nombre ? nombre.trim().split(/\s+/)[0] : null;
 // Pestañas según lo prendido: el perfil completo (turnos, registro,
 // recomendaciones) y/o Formación (Mis cursos).
@@ -36,9 +40,9 @@ const tabs = [
     <div class="container mc__wrap">
       <header class="mc__head">
         <span class="eyebrow">Mi cuenta</span>
-        <h1>{primerNombre ? `Hola, ${primerNombre}` : 'Entrá a tu cuenta'}</h1>
+        <h1>{encabezado ?? (primerNombre ? `Hola, ${primerNombre}` : 'Entrá a tu cuenta')}</h1>
       </header>
-      {primerNombre && tabs.length > 1 && (
+      {primerNombre && !sinSesion && tabs.length > 1 && (
         <nav class="mc__tabs" aria-label="Secciones de tu cuenta">
           {tabs.map((t) => (
             <a href={t.href} aria-current={t.id === activa ? 'page' : undefined}>{t.label}</a>
@@ -46,7 +50,7 @@ const tabs = [
         </nav>
       )}
       <slot />
-      {primerNombre && (
+      {primerNombre && !sinSesion && (
         <form method="post" action="/api/cuenta/salir" class="mc__salir">
           <button type="submit" class="mc__link">Salir de mi cuenta</button>
         </form>
