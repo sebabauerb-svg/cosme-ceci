@@ -19,8 +19,16 @@ import type { AstroCookies } from 'astro';
 import { normEmail, hoyUY } from './pacientes';
 import { NOMBRE_MODALIDAD } from './reprogramar';
 import { HABITOS, MAX_PRODUCTOS, MOMENTOS, OBJETIVOS, PASOS, SENSACIONES } from '../data/registro';
+import { formacionActiva } from './cursos';
 
 export const perfilActivo = () => process.env.PERFIL_PACIENTES_ACTIVO === 'true';
+
+/**
+ * ¿Se puede entrar a Mi cuenta? Con el perfil completo prendido, o con
+ * Formación prendida (dic-2026: en ese caso Mi cuenta muestra solo "Mis
+ * cursos"; turnos, registro y recomendaciones siguen tras perfilActivo()).
+ */
+export const cuentaActiva = () => perfilActivo() || formacionActiva();
 
 export const PACIENTE_COOKIE = 'cg_paciente';
 export const ACCESO_MIN = 20;          // el link que pide ella vence a los 20 minutos
@@ -61,9 +69,12 @@ export async function pacientePorEmail(sql: any, email: unknown): Promise<{ id: 
   return rows[0] ?? null;
 }
 
-export const DESTINOS = ['turnos', 'registro', 'recomendaciones'] as const;
+export const DESTINOS = ['turnos', 'registro', 'recomendaciones', 'cursos'] as const;
 export const rutaDestino = (d: string | null | undefined) =>
-  d === 'registro' ? '/mi-cuenta/registro' : d === 'recomendaciones' ? '/mi-cuenta/recomendaciones' : '/mi-cuenta';
+  d === 'registro' ? '/mi-cuenta/registro'
+    : d === 'recomendaciones' ? '/mi-cuenta/recomendaciones'
+      : d === 'cursos' ? '/mi-cuenta/cursos'
+        : '/mi-cuenta';
 
 /** Crea un link mágico de un solo uso. Devuelve el token (va solo en el mail). */
 export async function crearAcceso(sql: any, pacienteId: string, destino: string | null = null, minutos = ACCESO_MIN): Promise<string> {

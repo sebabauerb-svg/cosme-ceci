@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getSql, ensurePerfil } from '../../../lib/db';
 import { baseUrl, normEmail } from '../../../lib/pacientes';
-import { ACCESO_MIN, crearAcceso, linkAcceso, linkEnPantalla, pacientePorEmail, perfilActivo } from '../../../lib/cuenta';
+import { ACCESO_MIN, crearAcceso, linkAcceso, linkEnPantalla, pacientePorEmail, cuentaActiva, perfilActivo } from '../../../lib/cuenta';
 import { enviarAccesoCuenta } from '../../../lib/email';
 
 export const prerender = false;
@@ -28,7 +28,7 @@ function limite(m: Map<string, { n: number; hasta: number }>, k: string, max: nu
  * quién es paciente).
  */
 export const POST: APIRoute = async ({ request, clientAddress }) => {
-  if (!perfilActivo()) return json({ ok: false, error: 'No disponible' }, 404);
+  if (!cuentaActiva()) return json({ ok: false, error: 'No disponible' }, 404);
   const b = await request.json().catch(() => ({}));
   const email = normEmail(b?.email);
   if (!email) return json({ ok: false, error: 'Revisá el email: no parece válido.' }, 400);
@@ -45,10 +45,12 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     await ensurePerfil(sql);
     const p = await pacientePorEmail(sql, email);
     if (!p) return json({ ok: true });
-    const token = await crearAcceso(sql, p.id, typeof b?.destino === 'string' ? b.destino : null);
+    // Con el perfil completo apagado, Mi cuenta es solo "Mis cursos".
+    const soloCursos = !perfilActivo();
+    const token = await crearAcceso(sql, p.id, soloCursos ? 'cursos' : typeof b?.destino === 'string' ? b.destino : null);
     const link = linkAcceso(baseUrl(request), token);
     if (linkEnPantalla(email)) return json({ ok: true, prueba: link });
-    await enviarAccesoCuenta({ nombre: p.nombre, email: p.email, link, vence: `${ACCESO_MIN} minutos` });
+    await enviarAccesoCuenta({ nombre: p.nombre, email: p.email, link, vence: `${ACCESO_MIN} minutos`, soloCursos });
     return json({ ok: true });
   } catch (err) {
     console.error('cuenta/link', err);

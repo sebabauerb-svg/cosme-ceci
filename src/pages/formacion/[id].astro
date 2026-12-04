@@ -9,35 +9,41 @@ import {
   aLaVenta,
   cursosDePack,
   precioSeparado,
+  precioVigente,
+  cursoPorId,
+  packPorId,
   type Curso,
   type Pack,
 } from '../../data/cursos';
 import { formacionActiva } from '../../lib/cursos';
 import { formatMonto } from '../../lib/compras';
 import { whatsappLink } from '../../data/site';
+import { leerPrecios } from '../../lib/precios-vigentes';
+import { cacheCdn } from '../../lib/cache';
 
-// Una página por curso y una por pack.
-export function getStaticPaths() {
-  return [
-    ...CURSOS.map((c) => ({ params: { id: c.id }, props: { curso: c, pack: null } })),
-    ...PACKS.map((p) => ({ params: { id: p.id }, props: { curso: null, pack: p } })),
-  ];
-}
-
-const { curso, pack } = Astro.props as { curso: Curso | null; pack: Pack | null };
+// Una página por curso y una por pack. SSR con caché de CDN: el precio lo
+// carga Ceci en /admin → Precios y se ve en ~1 minuto.
+export const prerender = false;
+const curso: Curso | null = cursoPorId(Astro.params.id);
+const pack: Pack | null = curso ? null : packPorId(Astro.params.id);
+if (!curso && !pack) return Astro.redirect('/formacion');
+cacheCdn(Astro.response);
+const precios = await leerPrecios();
 const item = (curso ?? pack)!;
+const precio = precioVigente(item, precios);
 const activa = formacionActiva();
-const vendible = activa && aLaVenta(item);
+const vendible = activa && aLaVenta({ precio });
 const cursosPack = pack ? cursosDePack(pack) : [];
 const minutos = (c: Curso) => c.programa.reduce((t, m) => t + m.minutos, 0);
 const totalMin = curso ? minutos(curso) : cursosPack.reduce((t, c) => t + minutos(c), 0);
 const eyebrow = curso
   ? `${curso.formato} · ${curso.duracion}`
   : `Pack · ${cursosPack.length} cursos online · ${totalMin} minutos`;
-const ahorro = pack ? precioSeparado(pack) - pack.precio : 0;
+const ahorro = pack && precio != null ? precioSeparado(pack, precios) - precio : 0;
 // Pack que incluye este curso (para ofrecerlo al costado).
 const packDelCurso = curso ? PACKS.find((p) => p.cursos.includes(curso.id)) : null;
-const ahorroPackDelCurso = packDelCurso ? precioSeparado(packDelCurso) - packDelCurso.precio : 0;
+const precioPack = packDelCurso ? precioVigente(packDelCurso, precios) : null;
+const ahorroPackDelCurso = packDelCurso && precioPack != null ? precioSeparado(packDelCurso, precios) - precioPack : 0;
 const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las inscripciones a "${item.titulo}".`);
 ---
 
@@ -127,13 +133,13 @@ const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las i
         <aside class="card compra" id="inscribirme">
           {vendible ? (
             <form id="form-curso" data-curso={item.id} novalidate>
-              <p class="compra__precio">{formatMonto(item.precio as number, 'UYU')}</p>
+              <p class="compra__precio">{formatMonto(precio as number, 'UYU')}</p>
               {pack && ahorro > 0 && (
                 <p class="compra__ahorro">
-                  Por separado: <s>{formatMonto(precioSeparado(pack), 'UYU')}</s> · ahorrás {formatMonto(ahorro, 'UYU')}
+                  Por separado: <s>{formatMonto(precioSeparado(pack, precios), 'UYU')}</s> · ahorrás {formatMonto(ahorro, 'UYU')}
                 </p>
               )}
-              <p class="compra__sub">Pago único por Mercado Pago, con opción de hasta 3 cuotas.</p>
+              <p class="compra__sub">Pagás con Mercado Pago, en un pago o en cuotas.</p>
               <label>
                 Nombre
                 <input name="nombre" autocomplete="name" required />
@@ -159,11 +165,11 @@ const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las i
               <a class="btn btn--wa" href={avisame} target="_blank" rel="noopener">Quiero que me avisen</a>
             </div>
           )}
-          {vendible && packDelCurso && aLaVenta(packDelCurso) && (
+          {vendible && packDelCurso && precioPack != null && aLaVenta({ precio: precioPack }) && (
             <a class="compra__pack" href={`/formacion/${packDelCurso.id}`}>
               <strong>¿Querés los dos cursos?</strong>
               <span>
-                {packDelCurso.titulo}: {formatMonto(packDelCurso.precio, 'UYU')}
+                {packDelCurso.titulo}: {formatMonto(precioPack, 'UYU')}
                 {ahorroPackDelCurso > 0 && ` (ahorrás ${formatMonto(ahorroPackDelCurso, 'UYU')})`} →
               </span>
             </a>

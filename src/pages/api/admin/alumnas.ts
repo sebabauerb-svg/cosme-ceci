@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { isAdmin } from '../../../lib/admin';
 import { getSql } from '../../../lib/db';
-import { ensureCursos, linkAcceso, nuevoToken } from '../../../lib/cursos';
+import { ensureCursos, linkAcceso, nuevoToken, vincularInscripcion } from '../../../lib/cursos';
+import { leerPrecios } from '../../../lib/precios-vigentes';
 import { origenPublico } from '../../../lib/mercadopago';
 import { enviarAccesoCurso } from '../../../lib/email';
 import { productoFormacion } from '../../../data/cursos';
@@ -29,7 +30,7 @@ export const GET: APIRoute = async ({ cookies, url, request }) => {
     const sql = getSql();
     await ensureCursos(sql);
     const filas = (await sql`
-      select id, curso_id, curso_nombre, nombre, email, telefono, monto_esperado, mp_monto, mp_cuotas,
+      select id, curso_id, curso_nombre, nombre, email, telefono, monto_esperado, mp_monto, mp_cuotas, paciente_id,
              estado, forma_pago, nota, token_acceso, created_at, pagado_at, acceso_enviado_at
         from inscripciones_cursos
        where (${estado}::text is null or estado = ${estado})
@@ -42,11 +43,25 @@ export const GET: APIRoute = async ({ cookies, url, request }) => {
         from inscripciones_cursos where estado = 'pagada'
     `) as any[];
     const origin = origenPublico(request.url);
+    // Avance de cada alumna en los cursos de esa compra (módulos hechos / total).
+    const pids = [...new Set(filas.map((f) => f.paciente_id).filter(Boolean))] as string[];
+    const prog = pids.length
+      ? ((await sql`select paciente_id, curso_id, clase_id from progreso_cursos where paciente_id = any(${pids}::uuid[])`) as any[])
+      : [];
+    const avance = (f: any) => {
+      const cursos = productoFormacion(f.curso_id)?.cursos ?? [];
+      const total = cursos.reduce((t, c) => t + c.clases.length, 0);
+      const hechos = prog.filter(
+        (x) => x.paciente_id === f.paciente_id && cursos.some((c) => c.id === x.curso_id && c.clases.some((m) => m.id === x.clase_id))
+      ).length;
+      return { hechos, total };
+    };
     return json({
       ok: true,
       resumen: resumen[0],
       alumnas: filas.map(({ token_acceso, ...f }) => ({
         ...f,
+        avance: f.estado === 'pagada' && f.paciente_id ? avance(f) : null,
         // El link solo sirve (y solo se muestra) si está pagada.
         link: f.estado === 'pagada' ? linkAcceso(origin, token_acceso) : null,
       })),
@@ -89,7 +104,7 @@ export const POST: APIRoute = async ({ cookies, request }) => {
     }
 
     if (b?.accion === 'alta') {
-      const prod = productoFormacion(b.producto);
+      const prod = productoFormacion(b.producto, await leerPrecios({ fresco: true }));
       const nombre = String(b.nombre ?? '').trim().slice(0, 120);
       const email = String(b.email ?? '').trim().toLowerCase().slice(0, 200);
       const telefono = String(b.telefono ?? '').replace(/[^\d+ ]/g, '').trim().slice(0, 30) || null;
@@ -110,6 +125,8 @@ export const POST: APIRoute = async ({ cookies, request }) => {
                 'manual', ${nota}, now())
         returning id
       `) as any[];
+      // Mi cuenta: queda en su ficha (la crea si no es paciente).
+      await vincularInscripcion(sql, r[0].id);
       const link = linkAcceso(origin, token);
       const enviado = await enviarAccesoCurso({ curso: prod.titulo, nombre, email, link });
       if (enviado) await sql`update inscripciones_cursos set acceso_enviado_at = now() where id = ${r[0].id}`;

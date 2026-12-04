@@ -7,12 +7,11 @@
  *  - Dar acceso: para quien pagó por transferencia o un regalo (queda "a mano").
  * Datos: /api/admin/alumnas. Se ve solo con FORMACION_ACTIVA prendida.
  */
-import { CURSOS, PACKS } from '../../data/cursos';
+import { CURSOS, PACKS, precioVigente } from '../../data/cursos';
+import { leerPrecios } from '../../lib/precios-vigentes';
 
-const productos = [
-  ...CURSOS.map((c) => ({ id: c.id, titulo: c.titulo, precio: c.precio })),
-  ...PACKS.map((p) => ({ id: p.id, titulo: p.titulo, precio: p.precio })),
-];
+const precios = await leerPrecios({ fresco: true });
+const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo, precio: precioVigente(x, precios) }));
 ---
 
 <section class="card" data-tab="alumnas">
@@ -95,6 +94,7 @@ const productos = [
       monto_esperado: string; mp_monto: string | null; mp_cuotas: number | null; estado: string;
       forma_pago: string; nota: string | null; created_at: string; pagado_at: string | null;
       acceso_enviado_at: string | null; link: string | null;
+      avance: { hechos: number; total: number } | null;
     };
     let filas: Alumna[] = [];
     let cargada = false;
@@ -121,6 +121,7 @@ const productos = [
           </div>
           <div class="al-fila__estado">
             <span class="nv-estado ${f.estado === 'pagada' ? 'is-pub' : ''}">${ESTADO[f.estado] || esc(f.estado)}</span>
+            ${f.avance ? `<span class="al-env">Avance: ${f.avance.hechos} de ${f.avance.total} módulos</span>` : ''}
             ${f.estado === 'pagada' ? `<span class="al-env">${f.acceso_enviado_at ? 'Mail enviado ' + fecha(f.acceso_enviado_at) : 'Mail sin enviar'}</span>` : ''}
           </div>
           ${f.link ? `<div class="al-fila__acc">

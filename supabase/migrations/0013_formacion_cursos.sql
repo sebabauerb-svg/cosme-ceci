@@ -33,3 +33,18 @@ create index if not exists inscripciones_cursos_email on inscripciones_cursos (l
 -- Panel → Alumnas: accesos dados a mano por Ceci (transferencia, regalo).
 alter table inscripciones_cursos add column if not exists forma_pago text not null default 'mercadopago';
 alter table inscripciones_cursos add column if not exists nota text;
+
+-- Mi cuenta → Mis cursos (dic-2026): cada compra pagada queda en la ficha de la
+-- alumna (se crea con origen 'formacion' si no era paciente) y se guarda el
+-- avance por módulo. Lo aplica ensureCursos().
+alter table pacientes add column if not exists origen text;
+alter table inscripciones_cursos add column if not exists paciente_id uuid references pacientes(id) on delete set null;
+create index if not exists inscripciones_cursos_paciente on inscripciones_cursos (paciente_id);
+create table if not exists progreso_cursos (
+  paciente_id uuid not null references pacientes(id) on delete cascade,
+  curso_id text not null,          -- id del curso (src/data/cursos.ts)
+  clase_id text not null,          -- Clase.id del módulo (estable)
+  completado_at timestamptz not null default now(),
+  primary key (paciente_id, curso_id, clase_id)
+);
+alter table progreso_cursos enable row level security;

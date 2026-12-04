@@ -264,7 +264,7 @@ if (authed) {
                       </div>
                       <label class="pr-consulta">
                         <input type="checkbox" name="consulta" checked={it.precio == null} />
-                        Valor en consulta (no mostrar precio)
+                        {it.clave.startsWith('curso:') ? 'Sin precio (no se vende online)' : 'Valor en consulta (no mostrar precio)'}
                       </label>
                     </div>
                   ))}
