@@ -373,6 +373,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
             telefono: telT,
             email: emailT || null,
             monto: formatMonto(montoEsperado as number, compra.moneda),
+            moneda: compra.moneda,
             via: viaPago,
             concepto: `${compra.modalidad === PAQUETE_ID ? 'Paquete' : 'Club'} ${nombreT}`,
             esPaquete: compra.modalidad === PAQUETE_ID,
