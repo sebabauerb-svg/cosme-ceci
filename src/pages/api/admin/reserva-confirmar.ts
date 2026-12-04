@@ -3,7 +3,7 @@ import { getSql, ensureConfirmacion, ensureGoogleEventId, ensureGestion, ensureC
 import { isAdmin } from '../../../lib/admin';
 import { crearEventoReserva } from '../../../lib/calendar';
 import { notificarReservaConfirmada, notificarCompraConfirmada } from '../../../lib/email';
-import { formatMonto, PAQUETE_ID } from '../../../lib/compras';
+import { formatMonto, PAQUETE_ID, esProductoPaquete, esProductoSesion, sesionesDePaquete } from '../../../lib/compras';
 import { planDesdePaquetePagado } from '../../../lib/compras-plan';
 import { SENA_UYU } from '../../../lib/precios';
 import { sedeConDireccion } from '../../../data/sedes';
@@ -62,7 +62,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const compra = (await sql`
       select producto, producto_nombre, moneda, monto_esperado from reservas
        where id = ${id} and estado = 'a_confirmar' and producto is not null
-         and producto not like 'sesion:%'
+         and producto not like 'sesion:%' and fecha is null
     `) as any[];
     // (La sesión completa por transferencia es un turno: sigue el camino normal,
     // con calendario; lo cobrado es el total y queda en sena_pagada.)
@@ -115,12 +115,16 @@ export const POST: APIRoute = async ({ request, cookies }) => {
              forma_pago = ${pagado ? 'transferencia' : null}
        where id = ${id} and estado = 'a_confirmar'
        returning modalidad, sede_id, fecha::text as fecha, to_char(hora,'HH24:MI') as hora,
-                 nombre, telefono, email, duracion_min, token_gestion, sena_pagada
+                 nombre, telefono, email, duracion_min, token_gestion, sena_pagada,
+                 producto, producto_nombre
     `) as any[];
     if (!upd.length)
       return json({ ok: false, error: 'Esa reserva ya no está a confirmar (quizá venció o ya se resolvió).' }, 409);
 
     const d = upd[0];
+    // Tratamiento completo con la transferencia vista → plan con sus sesiones;
+    // este turno es la sesión 1. Nunca traba la confirmación.
+    if (pagado && esProductoPaquete(d.producto)) await planDesdePaquetePagado(sql, id, 'transferencia');
     let sedeNombre: string | null = null;
     if (d.sede_id) {
       const r = (await sql`select nombre from sedes where id = ${d.sede_id} limit 1`) as any[];
@@ -141,6 +145,12 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         // Solo hablamos de seña abonada si Ceci marcó que ya pagó: puede
         // confirmar un turno sin haber visto el pago todavía.
         sena: pagado && d.sena_pagada != null ? Number(d.sena_pagada) : null,
+        // Sesión o tratamiento completo por transferencia: no es una seña.
+        pagoTotal: !!pagado && (esProductoSesion(d.producto) || esProductoPaquete(d.producto)),
+        paquete:
+          pagado && esProductoPaquete(d.producto)
+            ? { nombre: String(d.producto_nombre ?? 'Tratamiento completo'), sesiones: sesionesDePaquete(d.producto) }
+            : null,
         linkCambio: linkAutogestion(d.token_gestion),
       },
       { online: false }

@@ -10,7 +10,7 @@ import { SENA_UYU, SESION_ID, senaOnline } from '../lib/precios';
 import { leerPrecios, precioModalidadTexto, claveTratamiento, senaDeReserva, senaPorTratamientoActiva } from '../lib/precios-vigentes';
 import { categoriasTratamientos, formatUYU } from '../data/tratamientos';
 import { cacheCdn } from '../lib/cache';
-import { pagoMembresiasActivo, productoPorId, productosPaquete, productoSesion, paqueteDeTratamiento, requiereSesionCompleta, montoPorVia, formatMonto, type Producto } from '../lib/compras';
+import { pagoMembresiasActivo, productoPorId, productosPaquete, productoSesion, paqueteDeTratamiento, paquetesDeTratamiento, modoReserva, sesionesDePaquete, montoPorVia, formatMonto, type Producto } from '../lib/compras';
 
 // SSR con caché de CDN: el precio de cada modalidad es el que Ceci carga en
 // /admin → Precios, sin redeploy. La seña sigue fija (src/lib/precios.ts).
@@ -99,10 +99,13 @@ const tratamientos = categoriasTratamientos.flatMap((cat) =>
     const v = precios[claveTratamiento(t.id)];
     const sena = senaDeReserva(precios, SESION_ID, t.id);
     const total = pagoActivo ? productoSesion(precios, t.id) : null;
-    // Varias sesiones (tiene paquete): sin seña, se paga la sesión completa y se
-    // sugiere el tratamiento completo (Sebas, 25-nov).
-    const soloTotal = requiereSesionCompleta(precios, t.id);
+    // Cómo se reserva (src/lib/compras.ts → modoReserva): 'total' = tratamiento
+    // completo + primera sesión (los de varias sesiones, Sebas 4-dic); 'sesion' =
+    // la sesión completa; 'sena' = seña.
+    const modo = modoReserva(precios, t.id);
+    const soloTotal = modo === 'sesion';
     const paq = soloTotal ? paqueteDeTratamiento(precios, t.id) : null;
+    const paquetesT = modo === 'total' ? paquetesDeTratamiento(precios, t.id) : [];
     return {
       id: t.id,
       nombre: t.nombre,
@@ -117,8 +120,17 @@ const tratamientos = categoriasTratamientos.flatMap((cat) =>
             transf: formatMonto(montoPorVia(total, 'transferencia'), total.moneda),
           }
         : null,
+      modo,
       soloTotal,
       paquete: paq ? { id: paq.id, nombre: paq.nombre, transf: formatMonto(paq.monto, paq.moneda) } : null,
+      // Tratamiento completo: los paquetes que puede elegir (6 y/o 12 sesiones).
+      paquetes: paquetesT.map((p) => ({
+        id: p.id,
+        nombre: p.nombre,
+        sesiones: sesionesDePaquete(p.id),
+        transf: formatMonto(montoPorVia(p, 'transferencia'), p.moneda),
+        mp: formatMonto(montoPorVia(p, 'mercadopago'), p.moneda),
+      })),
     };
   })
 );
@@ -160,7 +172,7 @@ const senaLabel = fmt(SENA_UYU);
           <p class="como__t">Así funciona la reserva</p>
           <ol class="como__pasos">
             <li><strong>Elegís qué reservar, el día y el horario.</strong></li>
-            <li><strong>Dejás una seña de {senaLabel}{senaPorTrat && ' (o la que indique tu tratamiento)'}</strong> por transferencia o Mercado Pago. Es para todas las reservas, seas paciente o vengas por primera vez, y se descuenta de lo que abonás ese día.</li>
+            <li><strong>Dejás una seña de {senaLabel}{senaPorTrat && ' (o la que indique tu tratamiento)'}</strong> por transferencia o Mercado Pago. Es para todas las reservas, seas paciente o vengas por primera vez, y se descuenta de lo que abonás ese día.{pagoActivo && ' Los tratamientos de varias sesiones se reservan pagando el tratamiento completo, y ese día hacés la primera sesión.'}</li>
             <li><strong>Te llega la confirmación por mail</strong> con el día y la hora.</li>
           </ol>
           <p class="como__extra">
@@ -202,7 +214,9 @@ const senaLabel = fmt(SENA_UYU);
                   <span class="trat-opt__nom">{t.nombre}</span>
                   <span class="trat-opt__val">
                     {t.precio}
-                    {t.senaLabel && <span class="trat-opt__sena"> · seña {t.senaLabel}</span>}
+                    {t.modo === 'total' && t.paquetes.length > 0
+                      ? <span class="trat-opt__sena"> · tratamiento completo {t.paquetes[0].transf}</span>
+                      : t.senaLabel && <span class="trat-opt__sena"> · seña {t.senaLabel}</span>}
                   </span>
                 </button>
               ))}
@@ -414,6 +428,7 @@ const senaLabel = fmt(SENA_UYU);
       ...base, servicio: trat.nombre, precio: trat.precio, tratamientoId: trat.id,
       sena: trat.sena, senaLabel: trat.senaLabel, total: trat.total,
       soloTotal: !!trat.soloTotal, paquete: trat.paquete,
+      modo: trat.modo, paquetes: trat.paquetes || [],
     };
   }
   $$('.trat-opt').forEach((b) =>
@@ -425,6 +440,7 @@ const senaLabel = fmt(SENA_UYU);
 
   function elegir(m) {
       state.modalidad = m;
+      state.paqueteId = null;
       // Recordatorio de qué se está reservando (sobre todo si vino de un tratamiento).
       const elegido = $('#elegido');
       if (elegido) {
@@ -651,16 +667,33 @@ const senaLabel = fmt(SENA_UYU);
 
   // Textos de pago según lo que se cobra: compra (Club/paquete), sesión
   // completa (tratamiento de varias sesiones) o seña.
+  // Tratamiento completo: el paquete elegido (por defecto, el primero).
+  function paqueteElegido(m) {
+    if (!m || m.modo !== 'total' || !m.paquetes?.length) return null;
+    return m.paquetes.find((p) => p.id === state.paqueteId) || m.paquetes[0];
+  }
   function textoBotonMp(m) {
     if (m?.compra) return `Pagar ${m.compra.mp} con Mercado Pago`;
+    const pq = paqueteElegido(m);
+    if (pq) return `Pagar ${pq.mp} con Mercado Pago`;
     if (m?.soloTotal && m.total) return `Pagar la sesión (${m.total.label}) con Mercado Pago`;
     return 'Pagar la seña con Mercado Pago';
   }
   function queTransfiere(m) {
     if (m.compra) return m.compra.transf;
+    const pq = paqueteElegido(m);
+    if (pq) return `${pq.transf} del tratamiento completo`;
     if (m.soloTotal && m.total) return `la sesión completa (${m.total.transf})`;
     return `la seña de ${m.senaLabel}`;
   }
+
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t && t.name === 'paq' && t.closest('#resumen')) {
+      state.paqueteId = t.value;
+      renderResumen();
+    }
+  });
 
   // Paso 4: resumen
   function renderResumen() {
@@ -685,6 +718,19 @@ const senaLabel = fmt(SENA_UYU);
       filas.push(`<p class="resumen__nota">Con Mercado Pago se suma un 10% al precio publicado y podés pagar hasta en 3 cuotas.${
         m.compra.enPesosMp ? ' Mercado Pago te lo cobra en pesos, al tipo de cambio que aplique al pagar.' : ''
       }</p>`);
+    } else if (paqueteElegido(m)) {
+      // Tratamiento completo (varias sesiones): se paga todo y se reserva la
+      // primera sesión. Sin seña. Si hay paquete de 6 y de 12, elige cuál.
+      const pq = paqueteElegido(m);
+      if (m.paquetes.length > 1) {
+        filas.push(`<div class="resumen__paqs" role="radiogroup" aria-label="Elegí el tratamiento">${m.paquetes
+          .map((p) => `<label class="resumen__paq"><input type="radio" name="paq" value="${p.id}"${p.id === pq.id ? ' checked' : ''}> <span>${p.sesiones} sesiones · ${p.transf}</span></label>`)
+          .join('')}</div>`);
+      }
+      filas.push(`<div class="resumen__row"><span>Tratamiento</span><strong>${pq.sesiones ? pq.sesiones + ' sesiones' : pq.nombre}</strong></div>`);
+      filas.push(`<div class="resumen__row resumen__row--total"><span>Por transferencia</span><strong>${pq.transf}</strong></div>`);
+      filas.push(`<div class="resumen__row"><span>Con Mercado Pago (+10%)</span><strong>${pq.mp}</strong></div>`);
+      filas.push(`<p class="resumen__nota">Pagás el tratamiento completo y este turno es tu primera sesión. Las siguientes las coordinamos con vos por WhatsApp. Con Mercado Pago podés pagar hasta en 3 cuotas.</p>`);
     } else if (m.soloTotal && m.total) {
       // Tratamiento de varias sesiones: se paga la sesión completa, sin seña.
       filas.push(`<div class="resumen__row resumen__row--total"><span>Sesión por transferencia</span><strong>${m.total.transf}</strong></div>`);
@@ -722,7 +768,7 @@ const senaLabel = fmt(SENA_UYU);
     }
     if (sep) sep.hidden = esMemb;
     // Sesión completa (hasta 3 cuotas): solo tratamientos con total conocido.
-    const conTotal = !!m.total && !m.compra && !m.soloTotal;
+    const conTotal = !!m.total && !m.compra && !m.soloTotal && m.modo !== 'total';
     ['#pay-sep-total', '#pagar-total', '#hint-total'].forEach((s) => { const el = $(s); if (el) el.hidden = !conTotal; });
     const totBtn = $('#pagar-total');
     if (totBtn && conTotal) totBtn.textContent = `Pagar la sesión completa (${m.total.label}) con Mercado Pago`;
@@ -732,6 +778,8 @@ const senaLabel = fmt(SENA_UYU);
     const coordBtn = $('#coordinar');
     if (coordBtn) coordBtn.textContent = m.compra
       ? `Transferir ${m.compra.transf} y confirmar con Ceci`
+      : paqueteElegido(m)
+      ? `Transferir ${paqueteElegido(m).transf} y confirmar con Ceci`
       : m.soloTotal && m.total
       ? `Transferir ${m.total.transf} y confirmar con Ceci`
       : esMemb ? 'Coordinar con Ceci' : 'Transferir la seña y confirmar con Ceci';
@@ -768,7 +816,11 @@ const senaLabel = fmt(SENA_UYU);
     if (m.esMembresia) {
       l.push('Queda sujeto a tu confirmación. ¡Gracias!');
     } else {
-      l.push(m.soloTotal && m.total ? `Voy a transferir la sesión completa (${m.total.transf}).` : `Voy a señar ${m.senaLabel} por transferencia.`);
+      l.push(
+        paqueteElegido(m)
+          ? `Voy a transferir el tratamiento completo (${paqueteElegido(m).nombre}, ${paqueteElegido(m).transf}). Este turno es la primera sesión.`
+          : m.soloTotal && m.total ? `Voy a transferir la sesión completa (${m.total.transf}).` : `Voy a señar ${m.senaLabel} por transferencia.`
+      );
       l.push(hayBanco ? 'Te paso el comprobante para confirmar. ¡Gracias!' : '¿Me pasás los datos de la cuenta? ¡Gracias!');
     }
     return l.join('\n');
@@ -821,9 +873,9 @@ const senaLabel = fmt(SENA_UYU);
           email: state.email,
           newsletter: state.newsletter,
           tratamiento: m.tratamientoId || null,
-          producto: m.compra ? m.compra.productoId : null,
-          // Tratamiento de varias sesiones: siempre la sesión completa.
-          cobro: cobro ?? (m.soloTotal ? 'total' : null),
+          producto: m.compra ? m.compra.productoId : paqueteElegido(m)?.id ?? null,
+          // Tratamiento completo → 'paquete'; sesión completa → 'total'.
+          cobro: cobro ?? (paqueteElegido(m) ? 'paquete' : m.soloTotal ? 'total' : null),
           via,
         }),
       });
@@ -893,7 +945,7 @@ const senaLabel = fmt(SENA_UYU);
     const pagoLink = $('#pago-link');
     // El link genérico de Ceci (monto a mano) solo sirve para la seña: para un
     // total (compra o sesión completa) se coordina por WhatsApp.
-    if (pago && pagoLink && !m.compra && !cobro && !m.soloTotal) { pagoLink.href = pago; pagoLink.hidden = false; }
+    if (pago && pagoLink && !m.compra && !cobro && !m.soloTotal && m.modo !== 'total') { pagoLink.href = pago; pagoLink.hidden = false; }
     goTo(5);
   }
 
@@ -920,7 +972,7 @@ const senaLabel = fmt(SENA_UYU);
       ? `${state.nombre}, registramos tu compra de ${m.servicio}. Falta la transferencia.`
       : m.esMembresia
       ? `${state.nombre}, registramos tu interés en ${m.servicio}.`
-      : `${state.nombre}, separamos tu ${m.servicio}${state.lugar ? ' en ' + state.lugar : ''} para el ${state.fechaLabel} a las ${state.hora} h. Todavía no está confirmada: falta ${m.soloTotal ? 'el pago' : 'la seña'}.`;
+      : `${state.nombre}, separamos tu ${m.servicio}${state.lugar ? ' en ' + state.lugar : ''} para el ${state.fechaLabel} a las ${state.hora} h. Todavía no está confirmada: falta ${m.soloTotal || m.modo === 'total' ? 'el pago' : 'la seña'}.`;
     const hint = $('#done-hint');
     if (hint) {
       if (m.compra) {
@@ -981,7 +1033,7 @@ const senaLabel = fmt(SENA_UYU);
         btn.textContent = textoBotonMp(state.modalidad);
       }
       const tot = $('#pagar-total');
-      if (tot && state.modalidad?.total && !state.modalidad.soloTotal) {
+      if (tot && state.modalidad?.total && !state.modalidad.soloTotal && state.modalidad.modo !== 'total') {
         tot.disabled = false;
         tot.textContent = `Pagar la sesión completa (${state.modalidad.total.label}) con Mercado Pago`;
       }
@@ -1433,4 +1485,8 @@ const senaLabel = fmt(SENA_UYU);
   .resumen__row--total strong { font-family: var(--font-serif); font-size: 1.3rem; }
   /* Aclaración del saldo: la crea el JS del resumen → tiene que ser global. */
   .resumen__nota { margin: 0.5rem 0 0; font-size: 0.84rem; color: var(--ink-soft); line-height: 1.5; }
+  /* Tratamiento completo con paquete de 6 y de 12: elige cuál (lo crea el JS). */
+  .resumen__paqs { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.4rem 0 0.6rem; }
+  .resumen__paq { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.85rem; border: 1px solid var(--sand); border-radius: 999px; cursor: pointer; font-size: 0.92rem; color: var(--ink); }
+  .resumen__paq:has(input:checked) { border-color: var(--ink); }
 </style>

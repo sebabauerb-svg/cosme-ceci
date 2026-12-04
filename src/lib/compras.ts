@@ -134,20 +134,56 @@ export function productoSesion(precios: Precios, tratamientoId: unknown): Produc
   };
 }
 
-/** Paquete del tratamiento (el de 6 si hay; si no, el de 12), o null. */
-export function paqueteDeTratamiento(precios: Precios, tratamientoId: unknown): Producto | null {
-  if (typeof tratamientoId !== 'string') return null;
-  return productosPaquete(precios).find((p) => p.id.endsWith(`:${tratamientoId}`)) ?? null;
+/** Paquetes del tratamiento (6 y/o 12 sesiones), en ese orden. */
+export function paquetesDeTratamiento(precios: Precios, tratamientoId: unknown): Producto[] {
+  if (typeof tratamientoId !== 'string') return [];
+  return productosPaquete(precios).filter((p) => p.id.endsWith(`:${tratamientoId}`));
 }
 
+/** Paquete del tratamiento (el de 6 si hay; si no, el de 12), o null. */
+export function paqueteDeTratamiento(precios: Precios, tratamientoId: unknown): Producto | null {
+  return paquetesDeTratamiento(precios, tratamientoId)[0] ?? null;
+}
+
+/** Cantidad de sesiones de un paquete ('paquete6:x' → 6). */
+export function sesionesDePaquete(productoId: unknown): number | null {
+  const m = typeof productoId === 'string' ? /^paquete(\d+):/.exec(productoId) : null;
+  return m ? Number(m[1]) : null;
+}
+
+/** ¿Es un paquete (tratamiento completo)? */
+export const esProductoPaquete = (producto: unknown) => typeof producto === 'string' && /^paquete\d+:/.test(producto);
+
+export type ModoReserva = 'total' | 'sesion' | 'sena';
+
 /**
- * Tratamiento de VARIAS sesiones (tiene paquete) con valor por sesión: con el
- * cobro online prendido se reserva pagando al menos la sesión completa, sin seña;
- * lo ideal es el tratamiento completo (el paquete). Decisión de Sebas, 25-nov.
- * Los de una sesión (sin paquete) siguen con seña.
+ * Cómo se reserva un tratamiento con el cobro online prendido (Sebas, 4-dic):
+ *  - 'total': tratamiento de VARIAS sesiones (tiene paquete y valor por sesión).
+ *    Se paga el tratamiento completo (transferencia: precio de lista; Mercado
+ *    Pago: +10%, hasta 3 cuotas) y se reserva la primera sesión con día y hora.
+ *    El pago crea el plan con todas las sesiones; las siguientes las coordina Ceci.
+ *  - 'sesion': se paga la sesión completa (antes era la regla de los de varias).
+ *  - 'sena': seña, como siempre. Los de una sola sesión, sin valor por sesión o
+ *    "por zona" (ultracavitación) quedan acá.
+ * Una excepción que defina Ceci se carga en el tratamiento (reservaCon,
+ * src/data/tratamientos.ts) sin tocar esto. Apagado el cobro online: seña.
  */
+export function modoReserva(precios: Precios, tratamientoId: unknown): ModoReserva {
+  if (!pagoMembresiasActivo() || typeof tratamientoId !== 'string') return 'sena';
+  const t = categoriasTratamientos.flatMap((c) => c.tratamientos).find((x) => x.id === tratamientoId);
+  const sesion = productoSesion(precios, tratamientoId);
+  const paquetes = paquetesDeTratamiento(precios, tratamientoId);
+  const pedido = t?.reservaCon;
+  // Lo pedido solo vale si hay con qué cobrarlo; si no, cae a la seña.
+  if (pedido === 'total') return paquetes.length ? 'total' : 'sena';
+  if (pedido === 'sesion') return sesion ? 'sesion' : 'sena';
+  if (pedido === 'sena') return 'sena';
+  return sesion && paquetes.length ? 'total' : 'sena';
+}
+
+/** Compatibilidad: tratamientos que se reservan pagando la sesión completa (sin seña). */
 export function requiereSesionCompleta(precios: Precios, tratamientoId: unknown): boolean {
-  return pagoMembresiasActivo() && !!productoSesion(precios, tratamientoId) && !!paqueteDeTratamiento(precios, tratamientoId);
+  return modoReserva(precios, tratamientoId) === 'sesion';
 }
 
 /** ¿Es una sesión pagada completa (turno con fecha) y no una compra sin fecha? */

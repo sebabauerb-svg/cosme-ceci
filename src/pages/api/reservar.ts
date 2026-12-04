@@ -16,7 +16,9 @@ import {
   MAX_CUOTAS,
   PAQUETE_ID,
   productoSesion,
-  requiereSesionCompleta,
+  modoReserva,
+  paquetesDeTratamiento,
+  sesionesDePaquete,
   type Producto,
 } from '../../lib/compras';
 import { leerPrecios, senaDeReserva } from '../../lib/precios-vigentes';
@@ -175,10 +177,26 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   // Sesión de un tratamiento pagada COMPLETA (hasta 3 cuotas) en vez de la seña.
   // Es un turno normal (fecha, cupo, calendario); solo cambia cuánto se cobra.
   // El webhook la valida como la seña, contra precio_uyu (= el total).
-  // Tratamiento de varias sesiones (tiene paquete): no se reserva con seña, se
-  // paga al menos la sesión completa (Sebas, 25-nov).
-  if (modalidad === SESION_ID && body?.cobro !== 'total' && requiereSesionCompleta(precios, tratamientoElegido?.id))
+  // Cómo se reserva el tratamiento (src/lib/compras.ts → modoReserva). El cliente
+  // no lo elige: un pedido que no corresponde se rechaza.
+  const modo = modalidad === SESION_ID ? modoReserva(precios, tratamientoElegido?.id) : 'sena';
+  if (modo === 'total' && body?.cobro !== 'paquete')
+    return json({ ok: false, error: 'Este tratamiento se reserva pagando el tratamiento completo.' }, 400);
+  if (modo === 'sesion' && body?.cobro !== 'total')
     return json({ ok: false, error: 'Este tratamiento se reserva pagando la sesión completa.' }, 400);
+  if (body?.cobro === 'paquete' && modo !== 'total')
+    return json({ ok: false, error: 'Este tratamiento no se paga completo online. Elegí otra opción.' }, 400);
+
+  // TRATAMIENTO COMPLETO (Sebas, 4-dic): se paga el paquete y se reserva la
+  // primera sesión con día y hora. Es un turno (fecha, cupo, calendario) que
+  // además es una compra: el webhook lo valida como la sesión completa, contra
+  // precio_uyu (= el total del paquete por la vía elegida), y al pagarse crea el
+  // plan con todas las sesiones (src/lib/compras-plan.ts).
+  if (modo === 'total') {
+    compra = paquetesDeTratamiento(precios, tratamientoElegido?.id).find((p) => p.id === body?.producto) ?? null;
+    if (!compra) return json({ ok: false, error: 'Elegí el tratamiento completo que querés reservar.' }, 400);
+    precioNum = montoPorVia(compra, body?.via === 'coordinar' ? 'transferencia' : 'mercadopago');
+  }
   if (cobroCompras && modalidad === SESION_ID && body?.cobro === 'total') {
     compra = productoSesion(precios, tratamientoElegido?.id);
     if (!compra) return json({ ok: false, error: 'Esta sesión no se puede pagar completa online. Elegí la seña.' }, 400);
@@ -322,7 +340,22 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
             ]
               .filter(Boolean)
               .join(' · ');
-          const pref = compra?.modalidad === SESION_ID
+          const pref = compra?.modalidad === PAQUETE_ID && !esMembresia
+            ? await crearPreferencia({
+                // Tratamiento completo + primera sesión: turno con cupo (vence con
+                // la reserva), hasta 3 cuotas.
+                titulo: tituloItem.replace(
+                  /^Seña — (Sesión de tratamiento: )?/,
+                  `Tratamiento completo (${sesionesDePaquete(compra.id) ?? ''} sesiones) — `
+                ),
+                precio: precioNum as number,
+                maxCuotas: MAX_CUOTAS,
+                reservaId,
+                origin,
+                email: emailT || null,
+                expiraIso: expira,
+              })
+            : compra?.modalidad === SESION_ID
             ? await crearPreferencia({
                 // Sesión completa: turno con cupo (vence con la reserva), hasta 3 cuotas.
                 titulo: tituloItem.replace(/^Seña — (Sesión de tratamiento: )?/, 'Sesión completa — '),
@@ -391,6 +424,10 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         via,
         // La sesión completa no es una seña: el mail no habla de saldo.
         sena: compra ? null : precioNum,
+        paquete:
+          compra?.modalidad === PAQUETE_ID
+            ? { nombre: compra.nombre, sesiones: sesionesDePaquete(compra.id), monto: precioNum }
+            : null,
       });
 
       // Casilla opcional "quiero recibir las novedades" (desmarcada por defecto).
