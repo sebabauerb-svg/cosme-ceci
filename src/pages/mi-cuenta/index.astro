@@ -3,7 +3,7 @@ import CuentaShell from '../../components/cuenta/CuentaShell.astro';
 import PlanesCuenta from '../../components/cuenta/PlanesCuenta.astro';
 import { getSql, ensurePlanesAgenda } from '../../lib/db';
 import { planesDePaciente, type PlanPaciente } from '../../lib/planes-agenda';
-import { nombreConsulta, pacienteActual, perfilActivo, turnosDe } from '../../lib/cuenta';
+import { cuentaActiva, nombreConsulta, pacienteActual, perfilActivo, turnosDe } from '../../lib/cuenta';
 import { hoyUY, vincularPendientes } from '../../lib/pacientes';
 import { site, whatsappLink } from '../../data/site';
 
@@ -11,12 +11,15 @@ import { site, whatsappLink } from '../../data/site';
 // sesión, muestra sus turnos. Apagado hasta PERFIL_PACIENTES_ACTIVO=true.
 export const prerender = false;
 // Apagado: a la home. (Astro.rewrite('/404') da 500: la 404 es estática y esta ruta no.)
-if (!perfilActivo()) return Astro.redirect('/');
+if (!cuentaActiva()) return Astro.redirect('/');
 Astro.response.headers.set('cache-control', 'no-store');
+// Con solo Formación prendida, Mi cuenta es "Mis cursos".
+const soloCursos = !perfilActivo();
 
 const sql = getSql();
-await ensurePlanesAgenda(sql);
+if (!soloCursos) await ensurePlanesAgenda(sql);
 const p = await pacienteActual(sql, Astro.cookies);
+if (p && soloCursos) return Astro.redirect('/mi-cuenta/cursos');
 
 let proximos: any[] = [];
 let anteriores: any[] = [];
@@ -54,12 +57,18 @@ const waTurno = whatsappLink('Hola Ceci! Te escribo por mi turno.');
       <div id="cl-alert" class="mc__alert" role="alert" hidden></div>
       <div id="cl-ok" class="mc__ok" role="status" hidden></div>
       <form id="cl-form" class="mc-form" novalidate>
-        <p class="mc__sub" style="margin:0">Escribí el email con el que reservás con Ceci y te mandamos un link para entrar. No hace falta contraseña.</p>
+        <p class="mc__sub" style="margin:0">{soloCursos
+          ? 'Escribí el email con el que compraste tu curso y te mandamos un link para entrar. No hace falta contraseña.'
+          : 'Escribí el email con el que reservás con Ceci y te mandamos un link para entrar. No hace falta contraseña.'}</p>
         <label class="mc-campo">Email
           <input type="email" name="email" required maxlength="160" autocomplete="email" placeholder="tu@email.com" />
         </label>
         <button type="submit" class="btn btn--primary">Mandarme el link</button>
-        <p class="mc-ayuda">Desde tu cuenta ves tus turnos, las indicaciones de cada consulta y tu registro de piel. ¿Todavía no te atendiste con Ceci? <a href="/reservar">Reservá tu primera consulta</a>.</p>
+        {soloCursos ? (
+          <p class="mc-ayuda">Desde tu cuenta ves tus cursos, cada módulo y tu avance. ¿Todavía no tenés uno? <a href="/formacion">Mirá los cursos</a>.</p>
+        ) : (
+          <p class="mc-ayuda">Desde tu cuenta ves tus turnos, las indicaciones de cada consulta, tu registro de piel y tus cursos. ¿Todavía no te atendiste con Ceci? <a href="/reservar">Reservá tu primera consulta</a>.</p>
+        )}
       </form>
     </div>
   ) : (
@@ -141,7 +150,7 @@ const waTurno = whatsappLink('Hola Ceci! Te escribo por mi turno.');
         const d = await res.json().catch(() => ({}));
         if (res.ok && d.ok) {
           ok.innerHTML = '';
-          ok.append(`Si ${email} está en la ficha de Ceci, en un minuto te llega un mail con el botón para entrar. Vence en 20 minutos. Revisá también el correo no deseado.`);
+          ok.append(`Si ${email} tiene una cuenta con Ceci, en un minuto te llega un mail con el botón para entrar. Vence en 20 minutos. Revisá también el correo no deseado.`);
           if (d.prueba) {
             // Solo en previews con direcciones de prueba (@resend.dev): ver src/lib/cuenta.ts.
             const a = document.createElement('a'); a.href = d.prueba; a.textContent = ' Abrir el link de prueba';

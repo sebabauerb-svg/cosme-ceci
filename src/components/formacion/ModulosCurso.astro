@@ -1,0 +1,178 @@
+---
+/**
+ * Módulos de un curso con su avance: cada módulo se abre (video o "Disponible
+ * muy pronto") y se marca como hecho. Lo usan Mi cuenta → Mis cursos y el link
+ * personal (/formacion/acceso/<token>); el avance es el mismo (progreso_cursos,
+ * por ficha). Un curso de un solo módulo muestra solo ese.
+ * Guarda con POST /api/formacion/progreso: con la sesión de Mi cuenta o, desde
+ * el link personal, con `token`.
+ */
+import { idYoutube, type Curso } from '../../data/cursos';
+
+interface Props {
+  curso: Curso;
+  hechos: string[];
+  /** Token del link personal (sin él, usa la sesión de Mi cuenta). */
+  token?: string | null;
+}
+const { curso, hechos, token } = Astro.props;
+const total = curso.clases.length;
+const n = curso.clases.filter((c) => hechos.includes(c.id)).length;
+// Se abre el primer módulo sin hacer (o el primero si ya hizo todos).
+const abierto = curso.clases.find((c) => !hechos.includes(c.id))?.id ?? curso.clases[0]?.id;
+const pct = total ? Math.round((n / total) * 100) : 0;
+---
+
+<section class="mod" data-curso={curso.id} data-token={token ?? ''} data-total={total}>
+  {total > 1 && (
+    <div class="mod__avance" aria-live="polite">
+      <div class="mod__barra" role="progressbar" aria-valuemin="0" aria-valuemax={total} aria-valuenow={n}
+        aria-label={`Avance de ${curso.titulo}`}>
+        <span style={`transform:scaleX(${pct / 100})`}></span>
+      </div>
+      <p class="mod__cuenta"><strong data-n>{n}</strong> de {total} módulos hechos<span data-fin hidden={n < total}> · ¡Curso completo!</span></p>
+    </div>
+  )}
+  <ol class="mod__lista">
+    {curso.clases.map((c, i) => {
+      const hecho = hechos.includes(c.id);
+      const yt = idYoutube(c.url);
+      return (
+        <li class="mod__item" data-clase={c.id} data-hecho={hecho ? '1' : '0'}>
+          <details open={c.id === abierto}>
+            <summary>
+              <span class="mod__check" aria-hidden="true">{hecho ? '✓' : i + 1}</span>
+              <span class="mod__tit">{c.titulo}</span>
+              <span class="mod__min">{c.minutos} min</span>
+              <span class="visually-hidden" data-estado>{hecho ? 'Hecho' : 'Sin hacer'}</span>
+            </summary>
+            <div class="mod__cuerpo">
+              <p class="mod__desc">{c.descripcion}</p>
+              {yt ? (
+                <div class="mod__video">
+                  <iframe
+                    src={`https://www.youtube-nocookie.com/embed/${yt}?rel=0&modestbranding=1`}
+                    title={c.titulo}
+                    loading="lazy"
+                    allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                    referrerpolicy="strict-origin-when-cross-origin"
+                    allowfullscreen
+                  ></iframe>
+                </div>
+              ) : (
+                <p class="mod__pronto">El video de este módulo va a estar disponible muy pronto. Mientras tanto podés avanzar con el material.</p>
+              )}
+              <div class="mod__acc">
+                <button type="button" class={`btn ${hecho ? 'btn--ghost' : 'btn--primary'} btn--sm`} data-marcar>
+                  {hecho ? 'Marcar como no hecho' : 'Marcar como hecho'}
+                </button>
+                <span class="mod__msg" role="status"></span>
+              </div>
+            </div>
+          </details>
+        </li>
+      );
+    })}
+  </ol>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>('.mod').forEach((mod) => {
+    const curso = mod.dataset.curso!;
+    const token = mod.dataset.token || undefined;
+    const total = Number(mod.dataset.total);
+
+    const refrescar = () => {
+      const n = mod.querySelectorAll('.mod__item[data-hecho="1"]').length;
+      const nEl = mod.querySelector<HTMLElement>('[data-n]');
+      if (nEl) nEl.textContent = String(n);
+      const barra = mod.querySelector<HTMLElement>('.mod__barra');
+      barra?.setAttribute('aria-valuenow', String(n));
+      const span = barra?.querySelector<HTMLElement>('span');
+      if (span) span.style.transform = `scaleX(${n / total})`;
+      const fin = mod.querySelector<HTMLElement>('[data-fin]');
+      if (fin) fin.hidden = n < total;
+    };
+
+    mod.addEventListener('click', async (ev) => {
+      const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-marcar]');
+      if (!btn) return;
+      const item = btn.closest<HTMLElement>('.mod__item')!;
+      const msg = item.querySelector<HTMLElement>('.mod__msg')!;
+      const hecho = item.dataset.hecho !== '1';
+      btn.disabled = true;
+      msg.textContent = '';
+      try {
+        const res = await fetch('/api/formacion/progreso', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ curso, clase: item.dataset.clase, hecho, t: token }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) throw new Error(d.error || 'No se pudo guardar. Probá de nuevo.');
+        item.dataset.hecho = hecho ? '1' : '0';
+        const idx = [...mod.querySelectorAll('.mod__item')].indexOf(item);
+        item.querySelector('.mod__check')!.textContent = hecho ? '✓' : String(idx + 1);
+        item.querySelector('[data-estado]')!.textContent = hecho ? 'Hecho' : 'Sin hacer';
+        btn.textContent = hecho ? 'Marcar como no hecho' : 'Marcar como hecho';
+        btn.classList.toggle('btn--primary', !hecho);
+        btn.classList.toggle('btn--ghost', hecho);
+        refrescar();
+        if (hecho) {
+          // Al terminar un módulo, se abre el siguiente sin hacer.
+          const sig = [...mod.querySelectorAll<HTMLElement>('.mod__item')]
+            .slice(idx + 1)
+            .find((x) => x.dataset.hecho !== '1');
+          if (sig) {
+            item.querySelector('details')!.open = false;
+            sig.querySelector('details')!.open = true;
+            sig.querySelector('summary')?.focus();
+          }
+        }
+      } catch (err) {
+        msg.textContent = (err as Error).message;
+      }
+      btn.disabled = false;
+    });
+  });
+</script>
+
+<style is:global>
+  .mod { display: grid; gap: 1rem; }
+  .mod__avance { display: grid; gap: 0.45rem; }
+  .mod__barra { height: 8px; border-radius: 999px; background: var(--cream-deep); overflow: hidden; }
+  .mod__barra span { display: block; height: 100%; background: var(--sage); transform-origin: left; transition: transform 0.3s ease; }
+  @media (prefers-reduced-motion: reduce) { .mod__barra span { transition: none; } }
+  .mod__cuenta { margin: 0; font-size: 0.9rem; color: var(--ink-soft); }
+  .mod__cuenta strong { color: var(--ink); }
+  .mod__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+  .mod__item details { background: var(--white); border: 1px solid var(--sand); border-radius: var(--radius-sm); }
+  .mod__item details[open] { border-color: color-mix(in srgb, var(--sage) 45%, var(--sand)); }
+  .mod__item summary {
+    list-style: none; cursor: pointer; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center; gap: 0.8rem; padding: 0.85rem 1rem; min-height: 44px;
+  }
+  .mod__item summary::-webkit-details-marker { display: none; }
+  .mod__item summary:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; border-radius: var(--radius-sm); }
+  .mod__check {
+    width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
+    font-size: 0.85rem; font-weight: 600; color: var(--ink-soft); border: 1.5px solid var(--sand); background: var(--cream);
+  }
+  .mod__item[data-hecho='1'] .mod__check { background: var(--sage); border-color: var(--sage); color: var(--white); }
+  .mod__tit { font-weight: 600; color: var(--ink); line-height: 1.35; }
+  .mod__item[data-hecho='1'] .mod__tit { color: var(--ink-soft); }
+  .mod__min { font-size: 0.82rem; color: var(--ink-soft); white-space: nowrap; }
+  .mod__cuerpo { padding: 0 1rem 1rem; display: grid; gap: 0.9rem; }
+  .mod__desc { margin: 0; color: var(--ink-soft); line-height: 1.6; }
+  .mod__video { aspect-ratio: 16 / 9; border-radius: var(--radius-sm); overflow: hidden; background: var(--ink); }
+  .mod__video iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .mod__pronto {
+    margin: 0; padding: 1rem 1.1rem; border-radius: var(--radius-sm); background: var(--cream-deep);
+    color: var(--ink-soft); font-size: 0.92rem; line-height: 1.6;
+  }
+  .mod__acc { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+  .mod .btn--sm { padding: 0.6rem 1.15rem; font-size: 0.9rem; min-height: 44px; }
+  .mod__msg { font-size: 0.85rem; color: var(--clay-deep); }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media print { .mod { display: none !important; } }
+</style>

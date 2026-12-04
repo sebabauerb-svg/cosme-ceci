@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getSql, ensurePerfil } from '../../../lib/db';
-import { pacienteActual, perfilActivo, PACIENTE_COOKIE } from '../../../lib/cuenta';
+import { pacienteActual, cuentaActiva, PACIENTE_COOKIE } from '../../../lib/cuenta';
 
 export const prerender = false;
 
@@ -9,7 +9,7 @@ const json = (data: unknown, status = 200) =>
 
 /** GET /api/cuenta/yo → nombre, email y WhatsApp para precargar /reservar. */
 export const GET: APIRoute = async ({ cookies }) => {
-  if (!perfilActivo() || !cookies.get(PACIENTE_COOKIE)) return json({ ok: false }, 404);
+  if (!cuentaActiva() || !cookies.get(PACIENTE_COOKIE)) return json({ ok: false }, 404);
   try {
     const sql = getSql();
     await ensurePerfil(sql);

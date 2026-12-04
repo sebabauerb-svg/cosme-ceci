@@ -3,9 +3,18 @@ import Base from '../../layouts/Base.astro';
 import Nav from '../../components/Nav.astro';
 import Footer from '../../components/Footer.astro';
 import WhatsappFloat from '../../components/WhatsappFloat.astro';
-import { CURSOS, PACKS, aLaVenta, cursosDePack, precioSeparado } from '../../data/cursos';
+import { CURSOS, PACKS, aLaVenta, cursosDePack, precioSeparado, precioVigente } from '../../data/cursos';
 import { formacionActiva } from '../../lib/cursos';
 import { formatMonto } from '../../lib/compras';
+import { leerPrecios } from '../../lib/precios-vigentes';
+import { cacheCdn } from '../../lib/cache';
+
+// SSR con caché de CDN: los precios salen de /admin → Precios.
+export const prerender = false;
+cacheCdn(Astro.response);
+const precios = await leerPrecios();
+const pv = (x: { id: string; precio: number | null }) => precioVigente(x, precios);
+const packs = PACKS.map((p) => ({ ...p, precio: pv(p) })).filter((p) => aLaVenta(p)) as ((typeof PACKS)[number] & { precio: number })[];
 
 // Mientras la sección esté apagada, no se indexa (se puede mostrar a Ceci igual).
 const activa = formacionActiva();
@@ -37,7 +46,7 @@ const activa = formacionActiva();
             <h2><a href={`/formacion/${c.id}`}>{c.titulo}</a></h2>
             <p>{c.bajada}</p>
             <p class="curso__precio">
-              {activa && aLaVenta(c) ? formatMonto(c.precio as number, 'UYU') : 'Inscripciones próximamente'}
+              {activa && aLaVenta({ precio: pv(c) }) ? formatMonto(pv(c) as number, 'UYU') : 'Inscripciones próximamente'}
             </p>
             <a class="btn btn--ghost" href={`/formacion/${c.id}`}>Ver el programa</a>
           </li>
@@ -45,7 +54,7 @@ const activa = formacionActiva();
       </ul>
 
       {activa &&
-        PACKS.filter(aLaVenta).map((p) => (
+        packs.map((p) => (
           <section class="card pack">
             <div>
               <span class="eyebrow">Pack · {cursosDePack(p).length} cursos</span>
@@ -54,10 +63,10 @@ const activa = formacionActiva();
             </div>
             <div class="pack__compra">
               <p class="curso__precio">{formatMonto(p.precio, 'UYU')}</p>
-              {precioSeparado(p) > p.precio && (
+              {precioSeparado(p, precios) > p.precio && (
                 <p class="pack__ahorro">
-                  Por separado <s>{formatMonto(precioSeparado(p), 'UYU')}</s> · ahorrás{' '}
-                  {formatMonto(precioSeparado(p) - p.precio, 'UYU')}
+                  Por separado <s>{formatMonto(precioSeparado(p, precios), 'UYU')}</s> · ahorrás{' '}
+                  {formatMonto(precioSeparado(p, precios) - p.precio, 'UYU')}
                 </p>
               )}
               <a class="btn btn--primary" href={`/formacion/${p.id}`}>Ver el pack</a>

@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getSql } from '../../../lib/db';
 import { crearPreferencia, mpConfigurado, origenPublico } from '../../../lib/mercadopago';
-import { MAX_CUOTAS } from '../../../lib/compras';
+import { leerPrecios } from '../../../lib/precios-vigentes';
 import { productoFormacion, aLaVenta } from '../../../data/cursos';
 import { ensureCursos, formacionActiva, nuevoToken, PREFIJO_REF } from '../../../lib/cursos';
 
@@ -25,7 +25,8 @@ function rateOk(ip: string) {
 }
 
 // POST /api/formacion/comprar  { curso, nombre, email, telefono? } → { url } del checkout de Mercado Pago.
-// El precio sale SIEMPRE del catálogo del servidor (src/data/cursos.ts), nunca del navegador.
+// El precio sale SIEMPRE del servidor (/admin → Precios, con respaldo en src/data/cursos.ts),
+// nunca del navegador. Cuotas: las que permita la cuenta de Mercado Pago de Ceci (sin tope acá).
 export const POST: APIRoute = async ({ request, clientAddress }) => {
   let ip = 'desconocida';
   try {
@@ -38,7 +39,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (!formacionActiva()) return json({ error: 'Las inscripciones todavía no están abiertas.' }, 403);
 
   const body = (await request.json().catch(() => null)) as any;
-  const curso = productoFormacion(body?.curso);
+  const curso = productoFormacion(body?.curso, await leerPrecios({ fresco: true }));
   if (!curso || !aLaVenta(curso)) return json({ error: 'Este curso no está a la venta todavía.' }, 400);
 
   const nombre = String(body?.nombre ?? '').trim().slice(0, 120);
@@ -67,7 +68,6 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       referencia: `${PREFIJO_REF}${id}`,
       origin: origenPublico(request.url),
       email,
-      maxCuotas: MAX_CUOTAS,
       volverA: `/formacion/${curso.id}`,
     });
     await sql`update inscripciones_cursos set mp_preference_id = ${pref.id} where id = ${id}`;

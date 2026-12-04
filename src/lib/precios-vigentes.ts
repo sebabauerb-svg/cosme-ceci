@@ -5,6 +5,7 @@
  * panel, o todos si la base no responde, usa el valor del código:
  *   - tratamientos → src/data/tratamientos.ts
  *   - modalidades  → PRECIOS_UYU en src/lib/precios.ts
+ *   - Formación    → src/data/cursos.ts (cursos y packs, claves `curso:<id>`)
  *
  * Solo corre en el servidor (páginas SSR y endpoints).
  *
@@ -15,6 +16,7 @@
  */
 import { categoriasTratamientos, CONFIRMAR, formatUYU } from '../data/tratamientos';
 import { modalidades } from '../data/modalidades';
+import { CURSOS, PACKS, claveFormacion } from '../data/cursos';
 import { PRECIOS_UYU, SENA_UYU, SESION_ID, senaOnline } from './precios';
 import { getSql } from './db';
 
@@ -74,6 +76,19 @@ export function itemsBase(): ItemPrecio[] {
         conPaquete: true,
       });
     }
+  }
+  // Formación: cada curso y cada pack, con precio final (lo que cobra Mercado Pago).
+  for (const c of [...CURSOS, ...PACKS]) {
+    items.push({
+      clave: claveFormacion(c.id),
+      nombre: c.titulo,
+      grupo: 'Formación',
+      precio: c.precio,
+      paquete6: null,
+      sena: null,
+      pendiente: c.precio == null,
+      conPaquete: false,
+    });
   }
   return items;
 }

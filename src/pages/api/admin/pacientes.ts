@@ -80,6 +80,16 @@ export const GET: APIRoute = async ({ url, cookies }) => {
           ) pl on true
       `) as any[];
       const porId = new Map(extra.map((e) => [e.id, e]));
+      // Alumnas de Formación (compraron un curso). La tabla puede no existir todavía.
+      let alumnas = new Set<string>();
+      try {
+        const a = (await sql`
+          select distinct paciente_id from inscripciones_cursos where estado = 'pagada' and paciente_id is not null
+        `) as any[];
+        alumnas = new Set(a.map((x) => String(x.paciente_id)));
+      } catch {
+        /* sin Formación todavía */
+      }
       const pacientes = (await estadosVuelta(sql))
         .map((p) => ({
           id: p.id, nombre: p.nombre, email: p.email, telefono: p.telefono,
@@ -88,6 +98,7 @@ export const GET: APIRoute = async ({ url, cookies }) => {
           fecha_nacimiento: porId.get(p.id)?.fecha_nacimiento ?? null,
           consentimiento: porId.get(p.id)?.consentimiento ?? false,
           alertas: porId.get(p.id)?.alertas ?? false,
+          alumna: alumnas.has(String(p.id)),
           plan: porId.get(p.id)?.plan
             ? { tratamiento: porId.get(p.id).plan, hechas: porId.get(p.id).plan_hechas, de: porId.get(p.id).plan_de }
             : null,

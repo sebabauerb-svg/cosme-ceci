@@ -13,9 +13,18 @@
  *  - Automaquillaje: online grabado (60 min + manual), compra automática.
  *  - Videos: YouTube "No listado", incrustados en la página de acceso. Cargar el
  *    link en `url` de cada clase; mientras sea null dice "Disponible muy pronto".
+ *
+ * Dic-2026 (pedido de Sebas): los precios se editan en /admin → Precios (grupo
+ * "Formación", claves `curso:<id>`); el `precio` de acá es solo el valor inicial
+ * y de respaldo. La alumna ve sus cursos en Mi cuenta → Mis cursos, agrupados por
+ * `categoria`, con cada módulo (`clases`) por separado y su avance (progreso_cursos,
+ * por `Clase.id`: NO cambiar los ids de una clase ya publicada o se pierde el avance).
  */
+import type { Precios } from '../lib/precios-vigentes';
 
 export type Clase = {
+  /** Id estable del módulo: con él se guarda el avance de cada alumna. */
+  id: string;
   titulo: string;
   minutos: number;
   descripcion: string;
@@ -26,6 +35,8 @@ export type Clase = {
 export type Curso = {
   id: string;
   titulo: string;
+  /** Tipo de curso: en Mi cuenta los cursos se agrupan por esto. */
+  categoria: string;
   bajada: string;
   formato: string;
   duracion: string;
@@ -44,6 +55,7 @@ export const CURSOS: Curso[] = [
   {
     id: 'aprende-a-ver-tu-ser',
     titulo: 'Aprende a Ver tu Ser',
+    categoria: 'Cuidado de la piel',
     bajada:
       'Criterio clínico para el cuidado consciente de tu piel. Un entrenamiento de 40 minutos para dejar de comprar por impulso, entender cómo funciona tu barrera cutánea y construir una rutina minimalista, efectiva y sin excesos.',
     formato: 'Curso online grabado',
@@ -83,16 +95,17 @@ export const CURSOS: Curso[] = [
       'Cuaderno de trabajo descargable: test de autoevaluación de tu piel, planilla de auditoría del nécessaire y matriz de rotación estacional.',
     ],
     clases: [
-      { titulo: 'Módulo 1 — La ilusión del exceso', minutos: 10, descripcion: 'Manto ácido, fatiga de barrera y cosmética basada en evidencia.', url: null },
-      { titulo: 'Módulo 2 — Anatomía visual de tu piel', minutos: 10, descripcion: 'Deshidratación vs. piel seca, sensibilidad y protocolo de auto-observación.', url: null },
-      { titulo: 'Módulo 3 — Auditoría del nécessaire', minutos: 10, descripcion: 'Mantener, pausar o descartar; incompatibilidades y lectura de etiquetas (INCI).', url: null },
-      { titulo: 'Módulo 4 — Construcción minimalista', minutos: 10, descripcion: 'Los 4 pilares, día vs. noche y la piel en cada estación.', url: null },
+      { id: 'm1', titulo: 'Módulo 1 — La ilusión del exceso', minutos: 10, descripcion: 'Manto ácido, fatiga de barrera y cosmética basada en evidencia.', url: null },
+      { id: 'm2', titulo: 'Módulo 2 — Anatomía visual de tu piel', minutos: 10, descripcion: 'Deshidratación vs. piel seca, sensibilidad y protocolo de auto-observación.', url: null },
+      { id: 'm3', titulo: 'Módulo 3 — Auditoría del nécessaire', minutos: 10, descripcion: 'Mantener, pausar o descartar; incompatibilidades y lectura de etiquetas (INCI).', url: null },
+      { id: 'm4', titulo: 'Módulo 4 — Construcción minimalista', minutos: 10, descripcion: 'Los 4 pilares, día vs. noche y la piel en cada estación.', url: null },
     ],
     material: 'cuaderno-ver-tu-ser',
   },
   {
     id: 'automaquillaje-consciente',
     titulo: 'Automaquillaje Consciente',
+    categoria: 'Maquillaje',
     bajada:
       'Piel real y luz consciente. Aprendé a maquillarte desde el criterio de la cosmetología médica: preparar tu piel para que el maquillaje se funda de forma natural, revisar tu nécessaire para evitar compras innecesarias y resolver un maquillaje de unos 10 minutos sobre una piel bien preparada.',
     formato: 'Curso online grabado',
@@ -132,10 +145,10 @@ export const CURSOS: Curso[] = [
       'Manual descargable: del cuidado al color, guía de subtonos, tu kit cápsula de 7 esenciales y calendario de vencimientos.',
     ],
     clases: [
-      { titulo: 'Clase 1 — Preparación de la piel', minutos: 15, descripcion: 'Compatibilidad entre productos y el protocolo antes del color.', url: null },
-      { titulo: 'Clase 2 — Piel real y corrección selectiva', minutos: 20, descripcion: 'Subtonos, neutralización y bases livianas solo donde hace falta.', url: null },
-      { titulo: 'Clase 3 — Luz, volumen y mirada', minutos: 15, descripcion: 'Rubor, contorno e iluminación en crema; cejas y pestañas.', url: null },
-      { titulo: 'Clase 4 — Higiene y nécessaire de color', minutos: 10, descripcion: 'Brochas, vencimientos (PAO) y el kit cápsula de 7 esenciales.', url: null },
+      { id: 'c1', titulo: 'Clase 1 — Preparación de la piel', minutos: 15, descripcion: 'Compatibilidad entre productos y el protocolo antes del color.', url: null },
+      { id: 'c2', titulo: 'Clase 2 — Piel real y corrección selectiva', minutos: 20, descripcion: 'Subtonos, neutralización y bases livianas solo donde hace falta.', url: null },
+      { id: 'c3', titulo: 'Clase 3 — Luz, volumen y mirada', minutos: 15, descripcion: 'Rubor, contorno e iluminación en crema; cejas y pestañas.', url: null },
+      { id: 'c4', titulo: 'Clase 4 — Higiene y nécessaire de color', minutos: 10, descripcion: 'Brochas, vencimientos (PAO) y el kit cápsula de 7 esenciales.', url: null },
     ],
     material: 'manual-automaquillaje',
   },
@@ -166,24 +179,37 @@ export const packPorId = (id: unknown): Pack | null =>
 
 export const cursosDePack = (p: Pack): Curso[] => p.cursos.map(cursoPorId).filter((c): c is Curso => !!c);
 
-/** Lo que suman los cursos del pack comprados por separado (para mostrar el ahorro). */
-export const precioSeparado = (p: Pack) => cursosDePack(p).reduce((t, c) => t + (c.precio ?? 0), 0);
+/** Clave de un curso o pack en la tabla `precios` (/admin → Precios). */
+export const claveFormacion = (id: string) => `curso:${id}`;
 
 /**
- * Lo que se puede comprar (un curso o un pack): id, nombre, precio y los cursos
- * a los que da acceso. Lo usan el API de compra y la página de acceso.
+ * Precio vigente de un curso o pack: el que cargó Ceci en /admin → Precios
+ * (null = "Sin precio", no se vende). Sin `p` (o sin fila), el del código.
+ */
+export function precioVigente(item: { id: string; precio: number | null }, p?: Precios | null): number | null {
+  const v = p?.[claveFormacion(item.id)];
+  return v ? v.precio : item.precio;
+}
+
+/** Lo que suman los cursos del pack comprados por separado (para mostrar el ahorro). */
+export const precioSeparado = (pk: Pack, p?: Precios | null) =>
+  cursosDePack(pk).reduce((t, c) => t + (precioVigente(c, p) ?? 0), 0);
+
+/**
+ * Lo que se puede comprar (un curso o un pack): id, nombre, precio vigente y los
+ * cursos a los que da acceso. Lo usan el API de compra, el panel y Mi cuenta.
  */
 export type Producto = { id: string; titulo: string; precio: number | null; cursos: Curso[] };
 
-export function productoFormacion(id: unknown): Producto | null {
+export function productoFormacion(id: unknown, p?: Precios | null): Producto | null {
   const c = cursoPorId(id);
-  if (c) return { id: c.id, titulo: c.titulo, precio: c.precio, cursos: [c] };
-  const p = packPorId(id);
-  if (p) return { id: p.id, titulo: p.titulo, precio: p.precio, cursos: cursosDePack(p) };
+  if (c) return { id: c.id, titulo: c.titulo, precio: precioVigente(c, p), cursos: [c] };
+  const pk = packPorId(id);
+  if (pk) return { id: pk.id, titulo: pk.titulo, precio: precioVigente(pk, p), cursos: cursosDePack(pk) };
   return null;
 }
 
-/** ¿Se puede comprar online? Necesita precio. */
+/** ¿Se puede comprar online? Necesita precio (pasale el precio vigente). */
 export const aLaVenta = (p: { precio: number | null }) => (p.precio ?? 0) > 0;
 
 /** Id del video de YouTube a partir del link (watch, youtu.be, shorts, live o embed). */

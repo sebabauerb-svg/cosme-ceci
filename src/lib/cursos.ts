@@ -8,10 +8,20 @@
  * external_reference = 'curso:<id>' para que el webhook la distinga de las
  * reservas (que usan el uuid pelado). Al aprobarse el pago, la alumna recibe un
  * mail con su link personal /formacion/acceso/<token> (sin login).
+ *
+ * Mi cuenta (dic-2026, decisión de Sebas): al pagar, la compra se vincula a la
+ * ficha de `pacientes` con ese email; si no existe, se crea una marcada
+ * origen='formacion' ("Alumna"). La alumna ve sus cursos en Mi cuenta → Mis
+ * cursos (que se abre con FORMACION_ACTIVA aunque el perfil completo esté
+ * apagado), con cada módulo y su avance (`progreso_cursos`, por ficha). El link
+ * personal sigue funcionando y marca el mismo avance.
  */
 import { randomBytes } from 'node:crypto';
 import { mismoMonto, formatMonto } from './compras';
 import { alertarPagoSinTurno, notificarCursoPagado } from './email';
+import { ensurePacientes } from './db';
+import { normEmail, normTel } from './pacientes';
+import { productoFormacion, cursoPorId, type Curso } from '../data/cursos';
 
 export const PREFIJO_REF = 'curso:';
 
@@ -50,9 +60,116 @@ export async function ensureCursos(sql: any) {
   // transferencia, regalo). Las de antes de esta columna son todas de Mercado Pago.
   await sql`alter table inscripciones_cursos add column if not exists forma_pago text not null default 'mercadopago'`;
   await sql`alter table inscripciones_cursos add column if not exists nota text`;
+  // Mi cuenta: a qué ficha pertenece la compra, y el avance de cada alumna.
+  await ensurePacientes(sql);
+  await sql`alter table pacientes add column if not exists origen text`;
+  await sql`alter table inscripciones_cursos add column if not exists paciente_id uuid references pacientes(id) on delete set null`;
+  await sql`create index if not exists inscripciones_cursos_paciente on inscripciones_cursos (paciente_id)`;
+  await sql`
+    create table if not exists progreso_cursos (
+      paciente_id uuid not null references pacientes(id) on delete cascade,
+      curso_id text not null,
+      clase_id text not null,
+      completado_at timestamptz not null default now(),
+      primary key (paciente_id, curso_id, clase_id)
+    )
+  `;
+  await sql`alter table progreso_cursos enable row level security`;
 }
 
 export const linkAcceso = (origin: string, token: string) => `${origin}/formacion/acceso/${token}`;
+
+/**
+ * Ficha de la alumna: la que ya tenga ese email, o una nueva marcada
+ * origen='formacion'. Si la ficha no tenía teléfono, se completa (nunca se pisa).
+ */
+export async function fichaParaAlumna(sql: any, d: { nombre: string; email: string; telefono?: string | null }): Promise<string | null> {
+  const e = normEmail(d.email);
+  if (!e) return null;
+  const t = normTel(d.telefono);
+  const prev = (await sql`
+    select id from pacientes where email_norm = ${e} order by updated_at desc limit 1
+  `) as any[];
+  if (prev.length) {
+    if (t) {
+      await sql`
+        update pacientes set telefono = coalesce(telefono, ${String(d.telefono).trim()}), tel_norm = coalesce(tel_norm, ${t}),
+               updated_at = now()
+         where id = ${prev[0].id} and tel_norm is null
+      `;
+    }
+    return prev[0].id;
+  }
+  const r = (await sql`
+    insert into pacientes (nombre, email, email_norm, telefono, tel_norm, origen)
+    values (${d.nombre.trim() || 'Sin nombre'}, ${d.email.trim()}, ${e}, ${t ? String(d.telefono).trim() : null}, ${t}, 'formacion')
+    returning id
+  `) as any[];
+  return r[0]?.id ?? null;
+}
+
+/** Vincula una compra pagada a su ficha (creándola si hace falta). Devuelve el paciente_id. */
+export async function vincularInscripcion(sql: any, inscripcionId: string): Promise<string | null> {
+  const r = (await sql`
+    select nombre, email, telefono, paciente_id from inscripciones_cursos where id = ${inscripcionId}
+  `) as any[];
+  if (!r.length) return null;
+  if (r[0].paciente_id) return r[0].paciente_id;
+  const pid = await fichaParaAlumna(sql, r[0]);
+  if (pid) await sql`update inscripciones_cursos set paciente_id = ${pid} where id = ${inscripcionId} and paciente_id is null`;
+  return pid;
+}
+
+/**
+ * Cursos que tiene habilitados una ficha (compras pagadas; un pack habilita
+ * todos sus cursos). También toma las compras con su email que todavía no
+ * estaban vinculadas (por ejemplo, de antes de Mi cuenta) y las vincula.
+ */
+export async function cursosDeFicha(sql: any, pacienteId: string): Promise<{ curso: Curso; desde: string }[]> {
+  await sql`
+    update inscripciones_cursos i set paciente_id = p.id
+      from pacientes p
+     where p.id = ${pacienteId} and i.paciente_id is null and p.email_norm is not null
+       and lower(i.email) = p.email_norm
+  `;
+  const filas = (await sql`
+    select curso_id, pagado_at from inscripciones_cursos
+     where paciente_id = ${pacienteId} and estado = 'pagada'
+     order by pagado_at asc nulls last
+  `) as any[];
+  const vistos = new Map<string, { curso: Curso; desde: string }>();
+  for (const f of filas) {
+    for (const c of productoFormacion(f.curso_id)?.cursos ?? []) {
+      if (!vistos.has(c.id)) vistos.set(c.id, { curso: c, desde: f.pagado_at ? new Date(f.pagado_at).toISOString() : '' });
+    }
+  }
+  return [...vistos.values()];
+}
+
+/** Módulos hechos por curso: { [cursoId]: [claseId, ...] }. */
+export async function progresoDeFicha(sql: any, pacienteId: string): Promise<Record<string, string[]>> {
+  const filas = (await sql`
+    select curso_id, clase_id from progreso_cursos where paciente_id = ${pacienteId}
+  `) as any[];
+  const out: Record<string, string[]> = {};
+  for (const f of filas) (out[f.curso_id] ??= []).push(f.clase_id);
+  return out;
+}
+
+/** Marca (o desmarca) un módulo como hecho. Valida que el módulo exista. */
+export async function marcarModulo(sql: any, pacienteId: string, cursoId: string, claseId: string, hecho: boolean) {
+  const c = cursoPorId(cursoId);
+  if (!c || !c.clases.some((x) => x.id === claseId)) return false;
+  if (hecho) {
+    await sql`
+      insert into progreso_cursos (paciente_id, curso_id, clase_id) values (${pacienteId}, ${cursoId}, ${claseId})
+      on conflict do nothing
+    `;
+  } else {
+    await sql`delete from progreso_cursos where paciente_id = ${pacienteId} and curso_id = ${cursoId} and clase_id = ${claseId}`;
+  }
+  return true;
+}
 
 /**
  * Webhook de Mercado Pago para una referencia 'curso:<id>'. Valida monto y
@@ -126,6 +243,13 @@ export async function procesarPagoCurso(sql: any, pago: any, paymentId: string, 
      returning token_acceso
   `) as any[];
   if (!upd.length) return;
+
+  // Mi cuenta: la compra queda en su ficha (si falla, el acceso por link sigue andando).
+  try {
+    await vincularInscripcion(sql, id);
+  } catch (e) {
+    console.error('Formación: no se pudo vincular la compra a la ficha:', e instanceof Error ? e.message : e);
+  }
 
   const enviado = await notificarCursoPagado({
     curso: ins.curso_nombre,
