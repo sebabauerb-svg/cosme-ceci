@@ -16,7 +16,11 @@ import {
   MAX_CUOTAS,
   PAQUETE_ID,
   productoSesion,
-  requiereSesionCompleta,
+  modoReserva,
+  paquetesDeTratamiento,
+  sesionesDePaquete,
+  frecuenciaDias,
+  diasEntre,
   type Producto,
 } from '../../lib/compras';
 import { leerPrecios, senaDeReserva } from '../../lib/precios-vigentes';
@@ -101,7 +105,9 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     return json({ ok: false, error: 'Cuerpo inválido' }, 400);
   }
 
-  const { modalidad, sede, fecha, hora, nombre, telefono, email } = body ?? {};
+  const { modalidad, sede, nombre, telefono, email } = body ?? {};
+  // let: en el tratamiento completo la sesión 1 es la primera fecha elegida.
+  let { fecha, hora } = body ?? {};
   // Tratamiento elegido desde la home (solo para la sesión en sede). Se valida
   // contra el catálogo: un id desconocido se ignora y queda como sesión genérica.
   const tratamientoElegido =
@@ -175,10 +181,56 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   // Sesión de un tratamiento pagada COMPLETA (hasta 3 cuotas) en vez de la seña.
   // Es un turno normal (fecha, cupo, calendario); solo cambia cuánto se cobra.
   // El webhook la valida como la seña, contra precio_uyu (= el total).
-  // Tratamiento de varias sesiones (tiene paquete): no se reserva con seña, se
-  // paga al menos la sesión completa (Sebas, 25-nov).
-  if (modalidad === SESION_ID && body?.cobro !== 'total' && requiereSesionCompleta(precios, tratamientoElegido?.id))
+  // Cómo se reserva el tratamiento (src/lib/compras.ts → modoReserva). El cliente
+  // no lo elige: un pedido que no corresponde se rechaza.
+  const modo = modalidad === SESION_ID ? modoReserva(precios, tratamientoElegido?.id) : 'sena';
+  if (modo === 'total' && body?.cobro !== 'paquete')
+    return json({ ok: false, error: 'Este tratamiento se reserva pagando el tratamiento completo.' }, 400);
+  if (modo === 'sesion' && body?.cobro !== 'total')
     return json({ ok: false, error: 'Este tratamiento se reserva pagando la sesión completa.' }, 400);
+  if (body?.cobro === 'paquete' && modo !== 'total')
+    return json({ ok: false, error: 'Este tratamiento no se paga completo online. Elegí otra opción.' }, 400);
+
+  // TRATAMIENTO COMPLETO (Sebas, 4-dic): se paga el paquete y se reserva la
+  // primera sesión con día y hora. Es un turno (fecha, cupo, calendario) que
+  // además es una compra: el webhook lo valida como la sesión completa, contra
+  // precio_uyu (= el total del paquete por la vía elegida), y al pagarse crea el
+  // plan con todas las sesiones (src/lib/compras-plan.ts).
+  if (modo === 'total') {
+    compra = paquetesDeTratamiento(precios, tratamientoElegido?.id).find((p) => p.id === body?.producto) ?? null;
+    if (!compra) return json({ ok: false, error: 'Elegí el tratamiento completo que querés reservar.' }, 400);
+    precioNum = montoPorVia(compra, body?.via === 'coordinar' ? 'transferencia' : 'mercadopago');
+  }
+
+  // Sesiones que agenda ahora (tratamiento completo): la 1 es fecha/hora; el
+  // resto viene en body.sesiones. Hasta N (las del paquete), días distintos, en
+  // orden y con la separación mínima del tratamiento. Las que no agende ahora
+  // se coordinan después (Sebas, 5-dic: "agenda las que haya").
+  let extras: { fecha: string; hora: string }[] = [];
+  if (modo === 'total' && compra) {
+    const lista: { fecha: string; hora: string }[] = (Array.isArray(body?.sesiones) ? body.sesiones : [])
+      .map((x: any) => ({ fecha: typeof x?.fecha === 'string' ? x.fecha : '', hora: typeof x?.hora === 'string' ? x.hora : '' }))
+      .filter((x: any) => x.fecha && x.hora);
+    if (!lista.some((x) => x.fecha === fecha && x.hora === hora)) lista.unshift({ fecha, hora });
+    lista.sort((a, b) => (a.fecha + a.hora < b.fecha + b.hora ? -1 : 1));
+    const maxSes = sesionesDePaquete(compra.id) ?? 1;
+    if (lista.length > maxSes)
+      return json({ ok: false, error: `Este tratamiento tiene ${maxSes} sesiones: elegí hasta ${maxSes} días.` }, 400);
+    const sep = frecuenciaDias(tratamientoElegido?.id);
+    const ahoraUYiso2 = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
+    for (let i = 0; i < lista.length; i++) {
+      const s = lista[i];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s.fecha) || !/^\d{2}:\d{2}$/.test(s.hora))
+        return json({ ok: false, error: 'Fecha u hora inválida.' }, 400);
+      if (s.fecha < ahoraUYiso2.slice(0, 10)) return json({ ok: false, error: 'Una de las fechas ya pasó.' }, 400);
+      if (i > 0 && diasEntre(lista[i - 1].fecha, s.fecha) < sep)
+        return json({ ok: false, error: `Entre una sesión y la siguiente tiene que haber al menos ${sep} días.` }, 400);
+    }
+    // La sesión 1 (la que lleva el pago) es la primera en el tiempo.
+    fecha = lista[0].fecha;
+    hora = lista[0].hora;
+    extras = lista.slice(1);
+  }
   if (cobroCompras && modalidad === SESION_ID && body?.cobro === 'total') {
     compra = productoSesion(precios, tratamientoElegido?.id);
     if (!compra) return json({ ok: false, error: 'Esta sesión no se puede pagar completa online. Elegí la seña.' }, 400);
@@ -231,6 +283,14 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       if (duracionMin == null)
         return json({ ok: false, code: 'SLOT_TOMADO', error: 'Ese horario no está disponible. Elegí otro.' }, 409);
     }
+    // Duración de cada sesión extra (también valida que el horario exista).
+    const durExtras: (number | null)[] = [];
+    for (const s of extras) {
+      const d = await duracionDeTurno(sql, sedeId ?? 'online', s.fecha, s.hora);
+      if (d == null)
+        return json({ ok: false, code: 'SLOT_TOMADO', error: `El horario del ${labelFecha(s.fecha)} a las ${s.hora} h ya no está disponible. Elegí otro.` }, 409);
+      durExtras.push(d);
+    }
 
     // Tope de reservas sin resolver por teléfono (pago pendiente + a confirmar):
     // evita que un mismo número acapare cupos sin completar ninguno.
@@ -266,6 +326,29 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       `;
       const reservaId = String(ins[0].id);
 
+      // Sesiones 2..N del tratamiento completo: mismas condiciones que la 1
+      // (estado, vencimiento), sin monto propio, atadas a ella por reserva_grupo.
+      // Si alguna choca con otra reserva, se deshace todo el grupo.
+      if (extras.length) {
+        await ensureCompras(sql);
+        await ensureGestion(sql);
+        try {
+          for (let i = 0; i < extras.length; i++) {
+            await sql`
+              insert into reservas
+                (modalidad, sede_id, fecha, hora, nombre, telefono, email, precio_uyu, estado, expira_at, duracion_min, reserva_grupo, notas)
+              values
+                (${modalidad}, ${sedeId}, ${extras[i].fecha}, ${extras[i].hora}, ${nombreT}, ${telT}, ${emailT || null},
+                 null, ${estadoInicial}, ${expira}, ${durExtras[i]}, ${reservaId},
+                 ${`Sesión ${i + 2} de ${sesionesDePaquete(compra?.id) ?? '?'} · tratamiento completo${tratamientoNombre ? ': ' + tratamientoNombre : ''}`})
+            `;
+          }
+        } catch (e: any) {
+          await sql`delete from reservas where (id = ${reservaId} or reserva_grupo = ${reservaId}) and estado in ('pendiente_pago','a_confirmar')`;
+          throw e;
+        }
+      }
+
       // Lo que se compró, a qué precio y en qué moneda: el webhook valida el pago
       // contra monto_esperado + moneda (precio_uyu queda null: no es una seña).
       // Excepción: la sesión completa guarda el total también en precio_uyu.
@@ -296,6 +379,10 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       try {
         await ensurePacientes(sql);
         await vincularPendientes(sql, reservaId);
+        if (extras.length) {
+          const hijas = (await sql`select id from reservas where reserva_grupo = ${reservaId}`) as any[];
+          for (const h of hijas) await vincularPendientes(sql, String(h.id));
+        }
       } catch (e) {
         console.error('reservar → ficha:', e instanceof Error ? e.message : e);
       }
@@ -322,7 +409,22 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
             ]
               .filter(Boolean)
               .join(' · ');
-          const pref = compra?.modalidad === SESION_ID
+          const pref = compra?.modalidad === PAQUETE_ID && !esMembresia
+            ? await crearPreferencia({
+                // Tratamiento completo + primera sesión: turno con cupo (vence con
+                // la reserva), hasta 3 cuotas.
+                titulo: tituloItem.replace(
+                  /^Seña — (Sesión de tratamiento: )?/,
+                  `Tratamiento completo (${sesionesDePaquete(compra.id) ?? ''} sesiones) — `
+                ),
+                precio: precioNum as number,
+                maxCuotas: MAX_CUOTAS,
+                reservaId,
+                origin,
+                email: emailT || null,
+                expiraIso: expira,
+              })
+            : compra?.modalidad === SESION_ID
             ? await crearPreferencia({
                 // Sesión completa: turno con cupo (vence con la reserva), hasta 3 cuotas.
                 titulo: tituloItem.replace(/^Seña — (Sesión de tratamiento: )?/, 'Sesión completa — '),
@@ -392,6 +494,10 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         via,
         // La sesión completa no es una seña: el mail no habla de saldo.
         sena: compra ? null : precioNum,
+        paquete:
+          compra?.modalidad === PAQUETE_ID
+            ? { nombre: compra.nombre, sesiones: sesionesDePaquete(compra.id), monto: precioNum }
+            : null,
       });
 
       // Casilla opcional "quiero recibir las novedades" (desmarcada por defecto).
@@ -412,7 +518,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       // 23505 = unique_violation → el cupo ya fue tomado entre que eligió y confirmó
       if (e?.code === '23505' || String(e?.message ?? e).includes('reservas_slot_unico')) {
         return json(
-          { ok: false, code: 'SLOT_TOMADO', error: 'Ese horario se ocupó recién. Elegí otro.' },
+          { ok: false, code: 'SLOT_TOMADO', error: extras.length ? 'Uno de los horarios que elegiste se ocupó recién. Revisalos y probá de nuevo.' : 'Ese horario se ocupó recién. Elegí otro.' },
           409
         );
       }

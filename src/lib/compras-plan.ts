@@ -48,7 +48,7 @@ export async function planDesdePaquetePagado(
     }
 
     const t = categoriasTratamientos.flatMap((c) => c.tratamientos).find((x) => x.id === paq.tratamientoId);
-    return await crearPlanDesdeCompra(sql, {
+    const creado = await crearPlanDesdeCompra(sql, {
       pacienteId,
       compraId: reservaId,
       tratamientoId: t ? t.id : null,
@@ -56,6 +56,20 @@ export async function planDesdePaquetePagado(
       sesiones: paq.sesiones,
       paquete: `${paq.sesiones} sesiones, pagado por la web (${medio === 'mercadopago' ? 'Mercado Pago' : 'transferencia'})`,
     });
+    // Tratamiento completo reservado con la primera sesión (turno con fecha):
+    // ese turno es la sesión 1 del plan, así las restantes quedan en N − 1.
+    // Idempotente: si el plan ya existía (webhook repetido), se busca por compra.
+    const planId =
+      creado ?? ((await sql`select id from planes where compra_id = ${reservaId} limit 1`) as any[])[0]?.id ?? null;
+    if (planId) {
+      // La sesión 1 y las 2..N agendadas al reservar (reserva_grupo).
+      await sql`
+        update reservas set plan_id = ${planId}
+         where (id = ${reservaId} or reserva_grupo = ${reservaId})
+           and fecha is not null and plan_id is null and estado = 'confirmada'
+      `;
+    }
+    return planId ? String(planId) : null;
   } catch (e) {
     console.error('Plan desde compra:', e instanceof Error ? e.message : e);
     return null;

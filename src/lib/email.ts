@@ -52,6 +52,16 @@ type Datos = {
   sena?: number | null;
   /** true = pagó la sesión COMPLETA por la web (no una seña): no queda saldo */
   pagoTotal?: boolean;
+  /** Tratamiento completo (paquete) reservado con su primera sesión. */
+  paquete?: {
+    nombre: string;
+    sesiones: number | null;
+    monto?: number | null;
+    /** false = Ceci confirmó los turnos sin haber visto el pago todavía */
+    abonado?: boolean;
+    /** sesiones agendadas, en orden, cada una con su link para cambiarla */
+    fechas?: { fechaLabel: string; hora: string; link: string | null }[];
+  } | null;
   /** link /mi-turno para que la paciente cambie el horario sola */
   linkCambio?: string | null;
 };
@@ -83,6 +93,26 @@ function bloqueDetalle(d: Datos) {
  * Se omite si no hay seña registrada (ej. el Club, que se coordina aparte).
  */
 function bloqueCobro(d: Datos) {
+  if (d.paquete) {
+    const n = d.paquete.sesiones;
+    const monto = d.sena ?? d.paquete.monto;
+    // PERFIL_PACIENTES_ACTIVO apagado: las sesiones siguientes las coordina Ceci.
+    // No prometer autogestión.
+    const fechas = d.paquete.fechas ?? [];
+    const faltan = n != null ? Math.max(0, n - Math.max(1, fechas.length)) : 0;
+    const lista = fechas.length
+      ? `<p style="font-family:system-ui,sans-serif;color:#2a302b;margin:12px 0 4px"><strong>Tus sesiones:</strong></p>
+    <ol style="font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b;margin:0;padding-left:20px">${fechas
+        .map((f) => `<li>${esc(f.fechaLabel)} · ${esc(f.hora)} h${f.link ? ` · <a href="${esc(f.link)}" style="color:#5d7a63">cambiar</a>` : ''}</li>`)
+        .join('')}</ol>`
+      : '';
+    return `<p style="font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b;margin:14px 0 0">
+    <strong>Tratamiento completo${d.paquete.abonado === false ? '' : ' abonado'}${monto != null && d.paquete.abonado !== false ? `: $${esc(monto)}` : ''}</strong>${n ? ` · ${esc(n)} sesiones` : ''}.
+  </p>${lista}
+  <p style="font-family:system-ui,sans-serif;line-height:1.7;color:#55605a;margin:10px 0 0">${
+    fechas.length > 1 ? 'Cada sesión la podés cambiar vos desde su link. ' : ''
+  }${faltan > 0 ? `Te ${faltan === 1 ? 'queda 1 sesión' : `quedan ${faltan} sesiones`} por agendar: las coordinamos con vos por WhatsApp.` : ''}</p>`;
+  }
   if (d.sena == null) return '';
   if (d.pagoTotal)
     return `<p style="font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b;margin:14px 0 0">
@@ -141,7 +171,9 @@ export async function notificarReservaConfirmada(d: Datos, opts: { online?: bool
           `<h2 style="font-family:Georgia,serif;color:#2a302b">¡Turno confirmado!</h2>
            <p style="font-family:system-ui;color:#2a302b">${esc(d.nombre)}, ${
              online
-               ? d.pagoTotal
+               ? d.paquete
+                 ? 'recibimos el pago de tu tratamiento por Mercado Pago y tu primera sesión quedó confirmada'
+                 : d.pagoTotal
                  ? 'recibimos el pago de tu sesión por Mercado Pago y tu turno quedó confirmado'
                  : 'recibimos tu seña por MercadoPago y tu turno quedó confirmado'
                : d.sena != null
@@ -198,13 +230,16 @@ export async function notificarReserva(d: Datos) {
     const tareas: Promise<unknown>[] = [];
     const coordinar = d.via === 'coordinar';
     const notaCeci = coordinar
-      ? `La clienta reservó para señar por transferencia${d.sena != null ? ` ($${esc(d.sena)})` : ''} y el cupo quedó retenido 2 horas. Cuando veas el pago, confirmala (o rechazala) desde el panel: /admin → “Reservas a confirmar”.`
+      ? `La clienta reservó para ${d.paquete ? `pagar el tratamiento completo (${esc(d.paquete.nombre)}) por transferencia${d.paquete.monto != null ? ` ($${esc(d.paquete.monto)})` : ''}` : `señar por transferencia${d.sena != null ? ` ($${esc(d.sena)})` : ''}`} y el cupo quedó retenido 2 horas. Cuando veas el pago, confirmala (o rechazala) desde el panel: /admin → “Reservas a confirmar”.`
       : d.pagoOnline
         ? 'La clienta está pagando por MercadoPago. Si el pago se acredita te llega otro aviso; no hace falta coordinar nada.'
         : 'Coordiná el pago con la clienta para confirmar.';
     const montoSena = d.sena != null ? `$${esc(d.sena)}` : 'la seña';
+    const queTransferir = d.paquete
+      ? `${d.paquete.monto != null ? `$${esc(d.paquete.monto)}` : 'el valor'} del tratamiento completo`
+      : `${montoSena} de seña`;
     const notaClienta = coordinar
-      ? `Tu turno queda reservado. Para confirmarlo, transferí ${montoSena} de seña y avisale a Ceci por WhatsApp: cuando vea el pago te llega la confirmación con el día y la hora.`
+      ? `Tu turno queda reservado. Para confirmarlo, transferí ${queTransferir} y avisale a Ceci por WhatsApp: cuando vea el pago te llega la confirmación con el día y la hora.${d.paquete ? ' Este turno es tu primera sesión; las siguientes las coordinamos con vos por WhatsApp.' : ''}`
       : d.pagoOnline
         ? 'Cuando se acredite el pago te llega la confirmación por este medio. Si no llegaste a pagar, escribinos por WhatsApp.'
         : 'Para confirmar el turno, coordiná el pago por WhatsApp. ¡Te esperamos!';
