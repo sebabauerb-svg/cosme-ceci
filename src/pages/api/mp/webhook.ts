@@ -15,6 +15,7 @@ import {
 } from '../../../lib/email';
 import { formatMonto, mismoMonto, PAQUETE_ID, esProductoSesion, esProductoPaquete, sesionesDePaquete } from '../../../lib/compras';
 import { planDesdePaquetePagado } from '../../../lib/compras-plan';
+import { confirmarSesionesDelGrupo, sesionesDelGrupo, eventosDelGrupo, cancelarGrupo } from '../../../lib/grupo-sesiones';
 import { crearEventoReserva } from '../../../lib/calendar';
 import { sedeConDireccion } from '../../../data/sedes';
 import { linkAutogestion, fechaLarga } from '../../../lib/reprogramar';
@@ -228,10 +229,33 @@ export const POST: APIRoute = async ({ request }) => {
         }
         // Tratamiento completo pagado → plan con todas sus sesiones en la ficha;
         // este turno queda como la sesión 1. Nunca traba la confirmación.
-        const paqueteInfo = esPaqueteTurno
-          ? { nombre: String(prev[0]?.producto_nombre ?? 'Tratamiento completo'), sesiones: sesionesDePaquete(prev[0]?.producto) }
+        // Sesiones 2..N agendadas al reservar: se confirman con el pago.
+        const grupo = esPaqueteTurno
+          ? await confirmarSesionesDelGrupo(sql, reservaId, { pagado: true, formaPago: 'mercadopago' })
           : null;
         if (esPaqueteTurno) await planDesdePaquetePagado(sql, reservaId, 'mercadopago');
+        if (grupo?.fallidas.length) {
+          await alertarPagoSinTurno({
+            motivo: `Tratamiento completo pago, pero ${grupo.fallidas.length === 1 ? 'una sesión no se pudo' : `${grupo.fallidas.length} sesiones no se pudieron`} confirmar porque el horario lo tomó otra reserva: ${grupo.fallidas.map((f) => `${labelFecha(f.fecha)} ${f.hora} h`).join(', ')}. Hay que reagendarlas con la paciente.`,
+            paymentId: String(paymentId),
+            reservaId,
+            nombre: prev[0]?.nombre,
+            telefono: prev[0]?.telefono,
+            email: prev[0]?.email,
+            monto: montoPagado,
+          });
+        }
+        const paqueteInfo = esPaqueteTurno
+          ? {
+              nombre: String(prev[0]?.producto_nombre ?? 'Tratamiento completo'),
+              sesiones: sesionesDePaquete(prev[0]?.producto),
+              fechas: (await sesionesDelGrupo(sql, reservaId)).map((s) => ({
+                fechaLabel: labelFecha(s.fecha),
+                hora: s.hora,
+                link: linkAutogestion(s.token_gestion),
+              })),
+            }
+          : null;
         if (d) {
           const nombreModalidad = NOMBRE_MODALIDAD[d.modalidad] ?? d.modalidad;
           await notificarReservaConfirmada({
@@ -291,6 +315,16 @@ export const POST: APIRoute = async ({ request }) => {
                 console.error('No se pudo guardar google_event_id:', e instanceof Error ? e.message : e);
               }
             }
+            if (grupo?.confirmadas.length) {
+              await eventosDelGrupo(sql, grupo.confirmadas, {
+                servicio: nombreModalidad,
+                nombre: d.nombre,
+                telefono: d.telefono,
+                email: d.email,
+                sede: d.sede || null,
+                total: paqueteInfo?.sesiones ?? null,
+              });
+            }
           }
         }
       }
@@ -304,6 +338,11 @@ export const POST: APIRoute = async ({ request }) => {
                expira_at = greatest(coalesce(expira_at, now()), now() + interval '2 days')
         where id = ${reservaId} and estado = 'pendiente_pago'
       `;
+      // Las sesiones 2..N del tratamiento completo esperan al mismo pago.
+      await sql`
+        update reservas set expira_at = greatest(coalesce(expira_at, now()), now() + interval '2 days')
+        where reserva_grupo = ${reservaId} and estado = 'pendiente_pago'
+      `;
     } else if (estado === 'refunded' || estado === 'charged_back') {
       // Devolución o contracargo de un pago que ya había confirmado: registrar,
       // liberar el cupo y avisar a Ceci (solo si ese pago es el que confirmó la reserva).
@@ -314,6 +353,8 @@ export const POST: APIRoute = async ({ request }) => {
          returning nombre, telefono, email, precio_uyu
       `) as any[];
       if (upd.length) {
+        // Tratamiento completo: también se liberan las otras sesiones.
+        await cancelarGrupo(sql, reservaId, ['confirmada']);
         await alertarPagoSinTurno({
           motivo:
             estado === 'refunded'

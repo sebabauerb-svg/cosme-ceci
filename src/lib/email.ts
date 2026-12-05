@@ -53,7 +53,15 @@ type Datos = {
   /** true = pagó la sesión COMPLETA por la web (no una seña): no queda saldo */
   pagoTotal?: boolean;
   /** Tratamiento completo (paquete) reservado con su primera sesión. */
-  paquete?: { nombre: string; sesiones: number | null; monto?: number | null } | null;
+  paquete?: {
+    nombre: string;
+    sesiones: number | null;
+    monto?: number | null;
+    /** false = Ceci confirmó los turnos sin haber visto el pago todavía */
+    abonado?: boolean;
+    /** sesiones agendadas, en orden, cada una con su link para cambiarla */
+    fechas?: { fechaLabel: string; hora: string; link: string | null }[];
+  } | null;
   /** link /mi-turno para que la paciente cambie el horario sola */
   linkCambio?: string | null;
 };
@@ -90,10 +98,20 @@ function bloqueCobro(d: Datos) {
     const monto = d.sena ?? d.paquete.monto;
     // PERFIL_PACIENTES_ACTIVO apagado: las sesiones siguientes las coordina Ceci.
     // No prometer autogestión.
+    const fechas = d.paquete.fechas ?? [];
+    const faltan = n != null ? Math.max(0, n - Math.max(1, fechas.length)) : 0;
+    const lista = fechas.length
+      ? `<p style="font-family:system-ui,sans-serif;color:#2a302b;margin:12px 0 4px"><strong>Tus sesiones:</strong></p>
+    <ol style="font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b;margin:0;padding-left:20px">${fechas
+        .map((f) => `<li>${esc(f.fechaLabel)} · ${esc(f.hora)} h${f.link ? ` · <a href="${esc(f.link)}" style="color:#5d7a63">cambiar</a>` : ''}</li>`)
+        .join('')}</ol>`
+      : '';
     return `<p style="font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b;margin:14px 0 0">
-    <strong>Tratamiento completo abonado${monto != null ? `: $${esc(monto)}` : ''}</strong>${n ? ` · ${esc(n)} sesiones` : ''}.
-    Este turno es tu primera sesión. Las siguientes las coordinamos con vos por WhatsApp.
-  </p>`;
+    <strong>Tratamiento completo${d.paquete.abonado === false ? '' : ' abonado'}${monto != null && d.paquete.abonado !== false ? `: $${esc(monto)}` : ''}</strong>${n ? ` · ${esc(n)} sesiones` : ''}.
+  </p>${lista}
+  <p style="font-family:system-ui,sans-serif;line-height:1.7;color:#55605a;margin:10px 0 0">${
+    fechas.length > 1 ? 'Cada sesión la podés cambiar vos desde su link. ' : ''
+  }${faltan > 0 ? `Te ${faltan === 1 ? 'queda 1 sesión' : `quedan ${faltan} sesiones`} por agendar: las coordinamos con vos por WhatsApp.` : ''}</p>`;
   }
   if (d.sena == null) return '';
   if (d.pagoTotal)

@@ -151,6 +151,10 @@ export async function ensureCompras(sql: any) {
   await sql`alter table reservas add column if not exists mp_monto numeric(10,2)`;
   await sql`alter table reservas add column if not exists pagado_at timestamptz`;
   await sql`create index if not exists reservas_producto on reservas (producto) where producto is not null`;
+  // Tratamiento completo con varias sesiones agendadas al reservar (dic-2026):
+  // las sesiones 2..N apuntan a la reserva que lleva el pago (la sesión 1).
+  await sql`alter table reservas add column if not exists reserva_grupo uuid`;
+  await sql`create index if not exists reservas_grupo on reservas (reserva_grupo) where reserva_grupo is not null`;
 }
 
 export async function ensureConfirmacion(sql: any) {

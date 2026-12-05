@@ -154,6 +154,23 @@ export function sesionesDePaquete(productoId: unknown): number | null {
 /** ¿Es un paquete (tratamiento completo)? */
 export const esProductoPaquete = (producto: unknown) => typeof producto === 'string' && /^paquete\d+:/.test(producto);
 
+/**
+ * Separación mínima entre sesiones al agendar el tratamiento completo, si el
+ * tratamiento no tiene la suya (frecuenciaDias). PENDIENTE: confirmar con Ceci
+ * la de cada tratamiento (decisión de Sebas, 5-dic: "depende del tratamiento").
+ */
+export const FRECUENCIA_DIAS_POR_DEFECTO = 7;
+
+export function frecuenciaDias(tratamientoId: unknown): number {
+  const t = categoriasTratamientos.flatMap((c) => c.tratamientos).find((x) => x.id === tratamientoId);
+  return t?.frecuenciaDias && t.frecuenciaDias > 0 ? t.frecuenciaDias : FRECUENCIA_DIAS_POR_DEFECTO;
+}
+
+/** Días entre dos fechas 'YYYY-MM-DD'. */
+export function diasEntre(a: string, b: string): number {
+  return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+}
+
 export type ModoReserva = 'total' | 'sesion' | 'sena';
 
 /**

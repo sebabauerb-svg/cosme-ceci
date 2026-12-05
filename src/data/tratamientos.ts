@@ -50,6 +50,12 @@ export type Tratamiento = {
    *   'sena'   = seña
    */
   reservaCon?: 'total' | 'sesion' | 'sena';
+  /**
+   * Días mínimos entre una sesión y la siguiente cuando la paciente agenda el
+   * tratamiento completo. PENDIENTE (Sebas/Ceci): definir por tratamiento. Sin
+   * dato vale FRECUENCIA_DIAS_POR_DEFECTO (src/lib/compras.ts).
+   */
+  frecuenciaDias?: number;
 };
 
 export type CategoriaTratamiento = {

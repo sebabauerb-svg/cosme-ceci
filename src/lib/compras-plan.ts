@@ -62,7 +62,12 @@ export async function planDesdePaquetePagado(
     const planId =
       creado ?? ((await sql`select id from planes where compra_id = ${reservaId} limit 1`) as any[])[0]?.id ?? null;
     if (planId) {
-      await sql`update reservas set plan_id = ${planId} where id = ${reservaId} and fecha is not null and plan_id is null`;
+      // La sesión 1 y las 2..N agendadas al reservar (reserva_grupo).
+      await sql`
+        update reservas set plan_id = ${planId}
+         where (id = ${reservaId} or reserva_grupo = ${reservaId})
+           and fecha is not null and plan_id is null and estado = 'confirmada'
+      `;
     }
     return planId ? String(planId) : null;
   } catch (e) {
