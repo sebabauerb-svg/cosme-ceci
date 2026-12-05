@@ -40,6 +40,22 @@ export type Tratamiento = {
   paqueteNota?: string;
   /** Duración aproximada de la sesión (ej. "60 min"). Opcional: se muestra si está. */
   duracion?: string;
+  /**
+   * Cómo se reserva desde la web con el cobro online prendido (src/lib/compras.ts
+   * → modoReserva). Sin definir = la regla general: los de varias sesiones
+   * (tienen paquete y valor por sesión) pagan el TRATAMIENTO COMPLETO; el resto,
+   * seña. Para una excepción que defina Ceci:
+   *   'total'  = tratamiento completo (paquete) + primera sesión con fecha
+   *   'sesion' = la sesión completa
+   *   'sena'   = seña
+   */
+  reservaCon?: 'total' | 'sesion' | 'sena';
+  /**
+   * Días mínimos entre una sesión y la siguiente cuando la paciente agenda el
+   * tratamiento completo. PENDIENTE (Sebas/Ceci): definir por tratamiento. Sin
+   * dato vale FRECUENCIA_DIAS_POR_DEFECTO (src/lib/compras.ts).
+   */
+  frecuenciaDias?: number;
 };
 
 export type CategoriaTratamiento = {

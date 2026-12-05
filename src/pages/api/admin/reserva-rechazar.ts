@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getSql, ensureConfirmacion } from '../../../lib/db';
 import { isAdmin } from '../../../lib/admin';
+import { cancelarGrupo } from '../../../lib/grupo-sesiones';
 import { borrarEventoReserva } from '../../../lib/calendar';
 
 export const prerender = false;
@@ -36,6 +37,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     `) as any[];
     if (!upd.length)
       return json({ ok: false, error: 'Esa reserva ya no se puede rechazar (ya se resolvió).' }, 409);
+    // Tratamiento completo: se liberan también las otras sesiones que agendó.
+    await cancelarGrupo(sql, id, ['a_confirmar', 'pendiente_pago']);
     if (eventId) await borrarEventoReserva(eventId);
     return json({ ok: true });
   } catch (e) {

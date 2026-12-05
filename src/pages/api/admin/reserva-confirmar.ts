@@ -3,8 +3,9 @@ import { getSql, ensureConfirmacion, ensureGoogleEventId, ensureGestion, ensureC
 import { isAdmin } from '../../../lib/admin';
 import { crearEventoReserva } from '../../../lib/calendar';
 import { notificarReservaConfirmada, notificarCompraConfirmada } from '../../../lib/email';
-import { formatMonto, PAQUETE_ID } from '../../../lib/compras';
+import { formatMonto, PAQUETE_ID, esProductoPaquete, esProductoSesion, sesionesDePaquete } from '../../../lib/compras';
 import { planDesdePaquetePagado } from '../../../lib/compras-plan';
+import { confirmarSesionesDelGrupo, sesionesDelGrupo, eventosDelGrupo } from '../../../lib/grupo-sesiones';
 import { SENA_UYU } from '../../../lib/precios';
 import { sedeConDireccion } from '../../../data/sedes';
 import { linkAutogestion, fechaLarga } from '../../../lib/reprogramar';
@@ -62,7 +63,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const compra = (await sql`
       select producto, producto_nombre, moneda, monto_esperado from reservas
        where id = ${id} and estado = 'a_confirmar' and producto is not null
-         and producto not like 'sesion:%'
+         and producto not like 'sesion:%' and fecha is null
     `) as any[];
     // (La sesión completa por transferencia es un turno: sigue el camino normal,
     // con calendario; lo cobrado es el total y queda en sena_pagada.)
@@ -115,12 +116,20 @@ export const POST: APIRoute = async ({ request, cookies }) => {
              forma_pago = ${pagado ? 'transferencia' : null}
        where id = ${id} and estado = 'a_confirmar'
        returning modalidad, sede_id, fecha::text as fecha, to_char(hora,'HH24:MI') as hora,
-                 nombre, telefono, email, duracion_min, token_gestion, sena_pagada
+                 nombre, telefono, email, duracion_min, token_gestion, sena_pagada,
+                 producto, producto_nombre
     `) as any[];
     if (!upd.length)
       return json({ ok: false, error: 'Esa reserva ya no está a confirmar (quizá venció o ya se resolvió).' }, 409);
 
     const d = upd[0];
+    // Tratamiento completo: se confirman también las sesiones 2..N que agendó.
+    // Con la transferencia vista → plan con todas las sesiones. Nunca traba.
+    const esPaq = esProductoPaquete(d.producto);
+    const grupo = esPaq
+      ? await confirmarSesionesDelGrupo(sql, id, { pagado: !!pagado, formaPago: pagado ? 'transferencia' : null })
+      : null;
+    if (pagado && esPaq) await planDesdePaquetePagado(sql, id, 'transferencia');
     let sedeNombre: string | null = null;
     if (d.sede_id) {
       const r = (await sql`select nombre from sedes where id = ${d.sede_id} limit 1`) as any[];
@@ -141,6 +150,21 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         // Solo hablamos de seña abonada si Ceci marcó que ya pagó: puede
         // confirmar un turno sin haber visto el pago todavía.
         sena: pagado && d.sena_pagada != null ? Number(d.sena_pagada) : null,
+        // Sesión o tratamiento completo por transferencia: no es una seña.
+        pagoTotal: !!pagado && (esProductoSesion(d.producto) || esProductoPaquete(d.producto)),
+        paquete: esPaq
+          ? {
+              nombre: String(d.producto_nombre ?? 'Tratamiento completo'),
+              sesiones: sesionesDePaquete(d.producto),
+              abonado: !!pagado,
+              monto: pagado && d.sena_pagada != null ? Number(d.sena_pagada) : null,
+              fechas: (await sesionesDelGrupo(sql, id)).map((s) => ({
+                fechaLabel: labelFecha(s.fecha),
+                hora: s.hora,
+                link: linkAutogestion(s.token_gestion),
+              })),
+            }
+          : null,
         linkCambio: linkAutogestion(d.token_gestion),
       },
       { online: false }
@@ -176,6 +200,16 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       if (ev.ok && ev.eventId) {
         try { await sql`update reservas set google_event_id = ${ev.eventId} where id = ${id}`; }
         catch (e) { console.error('No se pudo guardar google_event_id:', e instanceof Error ? e.message : e); }
+      }
+      if (grupo?.confirmadas.length) {
+        await eventosDelGrupo(sql, grupo.confirmadas, {
+          servicio: nombreModalidad,
+          nombre: d.nombre,
+          telefono: d.telefono,
+          email: d.email,
+          sede: sedeNombre,
+          total: sesionesDePaquete(d.producto),
+        });
       }
     }
     // Devolvemos el detalle para que el panel arme el WhatsApp de confirmación

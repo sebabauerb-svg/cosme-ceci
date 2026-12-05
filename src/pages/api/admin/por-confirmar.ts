@@ -24,9 +24,12 @@ export const GET: APIRoute = async ({ cookies }) => {
              r.nombre, r.telefono, r.email, r.precio_uyu,
              r.expira_at::text as expira_at,
              -- Compras (Club / paquete) por transferencia: qué y cuánto esperar.
-             r.producto, r.producto_nombre, r.moneda, r.monto_esperado
+             r.producto, r.producto_nombre, r.moneda, r.monto_esperado,
+             -- Tratamiento completo: cuántas sesiones más agendó (se confirman juntas).
+             (select count(*)::int from reservas h where h.reserva_grupo = r.id and h.estado = 'a_confirmar') as sesiones_extra
       from reservas r left join sedes s on s.id = r.sede_id
       where r.estado = 'a_confirmar' and (r.expira_at is null or r.expira_at > now())
+        and r.reserva_grupo is null
       order by r.fecha nulls last, r.hora nulls last, r.created_at
     `) as any[];
     return json({ ok: true, reservas });
