@@ -1,0 +1,383 @@
+---
+/**
+ * Panel → Formación → "Contenido de los cursos": el texto que leen las alumnas
+ * en cada módulo y, cuando esté grabado, el link de YouTube. Guarda en
+ * /api/admin/cursos (tabla contenido_cursos). Sin nada cargado, cada módulo usa
+ * el borrador inicial (src/data/cursos-lectura.ts) o queda "en preparación".
+ * Se ve siempre (aunque la venta esté apagada), para preparar el contenido antes
+ * del lanzamiento.
+ *
+ * Pensado para Ceci, sin código: botones para dar formato (subtítulo, lista,
+ * nota, negrita), "Vista previa" igual a lo que ve la alumna, y si pega desde
+ * Word o Google Docs se conservan títulos, listas y negritas.
+ */
+import { CURSOS, PACKS, precioVigente } from '../../data/cursos';
+import { getSql } from '../../lib/db';
+import { contenidosCursos, type Contenidos } from '../../lib/cursos';
+import { leerPrecios } from '../../lib/precios-vigentes';
+import { formatMonto } from '../../lib/compras';
+
+let contenidos: Contenidos = {};
+try {
+  contenidos = await contenidosCursos(getSql());
+} catch {
+  /* sin base: el script avisa al guardar */
+}
+const precios = await leerPrecios({ fresco: true });
+const resumenPrecios = [...CURSOS, ...PACKS].map((x) => {
+  const v = precioVigente(x, precios);
+  return { titulo: x.titulo, texto: v == null ? 'sin precio' : formatMonto(v, 'UYU') };
+});
+const fecha = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString('es-UY', { day: 'numeric', month: 'short', timeZone: 'America/Montevideo' }) : '';
+const ORIGEN = { panel: 'Editado', borrador: 'Borrador del guion', vacio: 'Sin contenido' } as const;
+const HERRAMIENTAS = [
+  { accion: 'subtitulo', label: 'Subtítulo', title: 'Convertir la línea en subtítulo' },
+  { accion: 'negrita', label: 'Negrita', title: 'Poner en negrita lo seleccionado' },
+  { accion: 'lista', label: 'Lista', title: 'Lista con viñetas' },
+  { accion: 'numerada', label: 'Numerada', title: 'Lista numerada' },
+  { accion: 'nota', label: 'Nota', title: 'Recuadro de nota (ideal para precauciones)' },
+];
+---
+
+<section class="card" data-tab="formacion">
+  <div class="ce-cab">
+    <div>
+      <h2>Contenido de los cursos</h2>
+      <p class="muted">Lo que leen las alumnas en cada módulo. Podés pegar desde Word o Google Docs: se conservan los títulos, las listas y las negritas.</p>
+    </div>
+  </div>
+  <p class="ce-precios">
+    {resumenPrecios.map((p, i) => <span>{i > 0 && <span aria-hidden="true"> · </span>}{p.titulo}: <strong>{p.texto}</strong></span>)}
+    <button type="button" class="gs-rec" data-ir-precios>Cambiar precios</button>
+  </p>
+
+  {CURSOS.map((c) => (
+    <fieldset class="ce-curso">
+      <legend>{c.titulo}</legend>
+      {c.clases.every((m) => contenidos[c.id]?.[m.id]?.origen === 'vacio') && (
+        <p class="ce-alerta">Este curso todavía no tiene contenido. Si prendés la venta así, quien lo compre ve los módulos «en preparación».</p>
+      )}
+      {c.clases.map((m) => {
+        const x = contenidos[c.id]?.[m.id];
+        const origen = x?.origen ?? 'vacio';
+        return (
+          <details class="ce-mod" data-curso={c.id} data-clase={m.id}>
+            <summary>
+              <span class="ce-mod__tit">{m.titulo}</span>
+              <span class={`ce-estado ce-estado--${origen}`} data-estado>
+                {ORIGEN[origen]}{origen === 'panel' && x?.editado_at ? ` · ${fecha(x.editado_at)}` : ''}
+              </span>
+              <span class="ce-chev" aria-hidden="true"></span>
+            </summary>
+            <div class="ce-mod__cuerpo">
+              <div class="ce-modo" role="tablist" aria-label="Modo">
+                <button type="button" role="tab" aria-selected="true" data-modo="escribir">Escribir</button>
+                <button type="button" role="tab" aria-selected="false" data-modo="vista">Vista previa</button>
+              </div>
+              <div class="ce-escribir">
+                <div class="ce-herr" role="toolbar" aria-label="Formato del texto">
+                  {HERRAMIENTAS.map((h) => (
+                    <button type="button" data-herr={h.accion} title={h.title}>{h.label}</button>
+                  ))}
+                </div>
+                <textarea name="texto" rows="16" spellcheck="true" aria-label={`Texto de ${m.titulo}`}>{x?.texto ?? ''}</textarea>
+              </div>
+              <div class="ce-vista lec" hidden></div>
+              <label class="nv-campo ce-video">Video de YouTube <small>opcional · pegá el link de «Compartir»</small>
+                <input name="video" type="url" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" value={x?.video ?? ''} />
+              </label>
+              <div class="ce-acc">
+                <button type="button" class="btn btn--primary btn--sm" data-guardar disabled>Guardar</button>
+                <span class="ce-msg" role="status"></span>
+                {origen === 'panel' && <button type="button" class="gs-rec ce-restaurar" data-restaurar>Volver al borrador original</button>}
+              </div>
+            </div>
+          </details>
+        );
+      })}
+    </fieldset>
+  ))}
+</section>
+
+<script>
+  import { textoAHtml } from '../../lib/texto-curso';
+
+  /**
+   * HTML pegado (Word, Google Docs, una web) → el formato simple del editor:
+   * títulos → "## ", listas → "- " / "1. ", negritas → **…**, cursivas → *…*.
+   */
+  function htmlATexto(html: string): string {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('style, script, meta, title').forEach((n) => n.remove());
+    const enLinea = (n: Node): string => {
+      if (n.nodeType === Node.TEXT_NODE) return (n.textContent ?? '').replace(/\s+/g, ' ');
+      if (!(n instanceof HTMLElement)) return '';
+      const dentro = [...n.childNodes].map(enLinea).join('');
+      const tag = n.tagName.toLowerCase();
+      const estilo = (n.getAttribute('style') ?? '').toLowerCase();
+      if (tag === 'br') return '\n';
+      // Marca de formato pegada al texto; los espacios de alrededor se conservan afuera.
+      const marcar = (m: string) => {
+        const t = dentro.trim();
+        if (!t) return dentro;
+        return `${/^\s/.test(dentro) ? ' ' : ''}${m}${t}${m}${/\s$/.test(dentro) ? ' ' : ''}`;
+      };
+      if (tag === 'b' || tag === 'strong' || /font-weight:\s*(bold|[6-9]00)/.test(estilo)) return marcar('**');
+      if (tag === 'i' || tag === 'em' || /font-style:\s*italic/.test(estilo)) return marcar('*');
+      if (tag === 'a') {
+        const href = n.getAttribute('href') ?? '';
+        return /^https?:\/\//.test(href) ? `[${dentro.trim()}](${href})` : dentro;
+      }
+      return dentro;
+    };
+    const bloques: string[] = [];
+    const recorrer = (n: Node) => {
+      if (!(n instanceof HTMLElement)) {
+        const t = (n.textContent ?? '').trim();
+        if (t) bloques.push(t);
+        return;
+      }
+      const tag = n.tagName.toLowerCase();
+      const limpio = () => enLinea(n).replace(/\*\*\s*\*\*/g, '').replace(/[ \t]+/g, ' ').trim();
+      if (/^h[1-3]$/.test(tag)) bloques.push(`## ${limpio().replace(/\*\*/g, '')}`);
+      else if (/^h[4-6]$/.test(tag)) bloques.push(`### ${limpio().replace(/\*\*/g, '')}`);
+      else if (tag === 'ul' || tag === 'ol') {
+        const items = [...n.children].filter((li) => li.tagName.toLowerCase() === 'li');
+        bloques.push(items.map((li, i) => `${tag === 'ol' ? `${i + 1}.` : '-'} ${enLinea(li).trim()}`).join('\n'));
+      } else if (tag === 'blockquote') bloques.push(`> ${limpio()}`);
+      else if (tag === 'p' || tag === 'li') {
+        const t = limpio();
+        // Word marca las listas como párrafos con viñeta escrita.
+        if (t) bloques.push(t.replace(/^[·•▪◦o]\s+/, '- '));
+      } else if (['div', 'section', 'article', 'body', 'span', 'font'].includes(tag) && [...n.children].some((h) => /^(p|h\d|ul|ol|div|blockquote)$/i.test(h.tagName))) {
+        n.childNodes.forEach(recorrer);
+      } else {
+        const t = limpio();
+        if (t) bloques.push(t);
+      }
+    };
+    doc.body.childNodes.forEach(recorrer);
+    return bloques.join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  // Avisa antes de salir si quedó algo sin guardar.
+  const sinGuardar = new Set<string>();
+  window.addEventListener('beforeunload', (e) => {
+    if (sinGuardar.size) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  document.querySelectorAll<HTMLElement>('.ce-mod').forEach((mod) => {
+    const clave = `${mod.dataset.curso}/${mod.dataset.clase}`;
+    const ta = mod.querySelector<HTMLTextAreaElement>('textarea')!;
+    const video = mod.querySelector<HTMLInputElement>('input[name="video"]')!;
+    const msg = mod.querySelector<HTMLElement>('.ce-msg')!;
+    const vista = mod.querySelector<HTMLElement>('.ce-vista')!;
+    const escribir = mod.querySelector<HTMLElement>('.ce-escribir')!;
+    const estado = mod.querySelector<HTMLElement>('[data-estado]')!;
+    const guardar = mod.querySelector<HTMLButtonElement>('[data-guardar]')!;
+    let original = { texto: ta.value, video: video.value };
+    let armado = false;
+
+    const marcarCambio = () => {
+      const cambio = ta.value !== original.texto || video.value !== original.video;
+      guardar.disabled = !cambio;
+      if (cambio) { sinGuardar.add(clave); msg.textContent = 'Cambios sin guardar'; msg.dataset.tono = 'aviso'; }
+      else { sinGuardar.delete(clave); if (msg.dataset.tono === 'aviso') { msg.textContent = ''; delete msg.dataset.tono; } }
+    };
+    ta.addEventListener('input', marcarCambio);
+    video.addEventListener('input', marcarCambio);
+
+    // Escribir / Vista previa
+    const modo = (m: 'escribir' | 'vista') => {
+      mod.querySelectorAll<HTMLButtonElement>('[data-modo]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.modo === m)));
+      escribir.hidden = m === 'vista';
+      vista.hidden = m !== 'vista';
+      if (m === 'vista') vista.innerHTML = textoAHtml(ta.value) || '<p class="muted">Sin texto: la alumna ve «Contenido en preparación».</p>';
+    };
+    mod.querySelectorAll<HTMLButtonElement>('[data-modo]').forEach((b) =>
+      b.addEventListener('click', () => modo(b.dataset.modo as 'escribir' | 'vista'))
+    );
+
+    // Botones de formato: actúan sobre lo seleccionado o la línea del cursor.
+    const reemplazar = (ini: number, fin: number, nuevo: string, selIni = ini, selFin = ini + nuevo.length) => {
+      ta.focus();
+      ta.setSelectionRange(ini, fin);
+      document.execCommand('insertText', false, nuevo) || ta.setRangeText(nuevo, ini, fin, 'end');
+      ta.setSelectionRange(selIni, selFin);
+      marcarCambio();
+    };
+    const lineas = () => {
+      const v = ta.value;
+      const ini = v.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+      let fin = v.indexOf('\n', ta.selectionEnd);
+      if (fin === -1) fin = v.length;
+      return { ini, fin, texto: v.slice(ini, fin) };
+    };
+    const prefijar = (pre: (i: number) => string, quitar: RegExp) => {
+      const l = lineas();
+      const filas = l.texto.split('\n');
+      const yaEsta = filas.every((f) => quitar.test(f) || !f.trim());
+      const nuevo = filas.map((f, i) => (!f.trim() ? f : yaEsta ? f.replace(quitar, '') : pre(i) + f.replace(/^(#{2,3}\s+|[-•]\s+|\d+[.)]\s+|>\s?)/, ''))).join('\n');
+      reemplazar(l.ini, l.fin, nuevo, l.ini, l.ini + nuevo.length);
+    };
+    mod.querySelectorAll<HTMLButtonElement>('[data-herr]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const a = b.dataset.herr;
+        if (a === 'negrita') {
+          const { selectionStart: s, selectionEnd: e, value: v } = ta;
+          const sel = v.slice(s, e);
+          if (!sel) return reemplazar(s, e, '**texto**', s + 2, s + 7);
+          const ya = /^\*\*.*\*\*$/s.test(sel);
+          reemplazar(s, e, ya ? sel.slice(2, -2) : `**${sel}**`);
+        } else if (a === 'subtitulo') prefijar(() => '## ', /^##\s+/);
+        else if (a === 'lista') prefijar(() => '- ', /^[-•]\s+/);
+        else if (a === 'numerada') prefijar((i) => `${i + 1}. `, /^\d+[.)]\s+/);
+        else if (a === 'nota') prefijar(() => '> ', /^>\s?/);
+      })
+    );
+
+    // Pegar desde Word / Google Docs conservando el formato.
+    ta.addEventListener('paste', (e) => {
+      const html = e.clipboardData?.getData('text/html');
+      if (!html) return;
+      const texto = htmlATexto(html);
+      if (!texto) return;
+      e.preventDefault();
+      // Lo pegado son bloques: van separados por una línea en blanco de lo que hay antes y después.
+      const antes = ta.value.slice(0, ta.selectionStart);
+      const despues = ta.value.slice(ta.selectionEnd);
+      const pre = !antes || /\n\n$/.test(antes) ? '' : /\n$/.test(antes) ? '\n' : '\n\n';
+      const post = !despues || /^\n\n/.test(despues) ? '' : /^\n/.test(despues) ? '\n' : '\n\n';
+      reemplazar(ta.selectionStart, ta.selectionEnd, pre + texto + post);
+    });
+
+    const enviar = async (body: Record<string, unknown>) => {
+      const res = await fetch('/api/admin/cursos', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ curso: mod.dataset.curso, clase: mod.dataset.clase, ...body }),
+      });
+      if (res.status === 401) throw new Error('Tu sesión expiró. Recargá la página e ingresá de nuevo.');
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) throw new Error(d.error || 'No se pudo guardar.');
+      return d;
+    };
+
+    guardar.addEventListener('click', async () => {
+      guardar.disabled = true; msg.textContent = 'Guardando…'; delete msg.dataset.tono;
+      try {
+        await enviar({ texto: ta.value, video: video.value });
+        original = { texto: ta.value, video: video.value };
+        sinGuardar.delete(clave);
+        msg.textContent = 'Guardado. Ya lo ven las alumnas.'; msg.dataset.tono = 'ok';
+        estado.textContent = 'Editado · recién';
+        estado.className = 'ce-estado ce-estado--panel';
+      } catch (err) {
+        msg.textContent = (err as Error).message; msg.dataset.tono = 'error';
+        guardar.disabled = false;
+      }
+    });
+
+    // Volver al borrador en dos toques (sin confirm(), que el navegador del panel puede bloquear).
+    mod.querySelector<HTMLButtonElement>('[data-restaurar]')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      if (!armado) {
+        armado = true; btn.textContent = 'Tocá de nuevo: se pierde lo que cargaste';
+        setTimeout(() => { armado = false; btn.textContent = 'Volver al borrador original'; }, 6000);
+        return;
+      }
+      btn.disabled = true;
+      try { await enviar({ restaurar: true }); sinGuardar.delete(clave); location.reload(); }
+      catch (err) { msg.textContent = (err as Error).message; msg.dataset.tono = 'error'; btn.disabled = false; }
+    });
+  });
+
+  // "Cambiar precios": va a Precios, al grupo Formación.
+  document.querySelector('[data-ir-precios]')?.addEventListener('click', () => {
+    document.querySelector<HTMLButtonElement>('.tab[data-ir="precios"]')?.click();
+    const g = [...document.querySelectorAll('.pr-grupo legend')].find((l) => l.textContent?.trim() === 'Formación');
+    g?.closest('fieldset')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+</script>
+
+<style is:global>
+  /* Las tarjetas de componentes no reciben el estilo scoped del panel. */
+  .card[data-tab='formacion'] { margin-bottom: 2rem; }
+  .ce-precios {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.4rem; margin: 0.4rem 0 1.6rem;
+    padding: 0.8rem 1rem; border-radius: var(--radius-sm); background: var(--cream-deep); font-size: 0.9rem; color: var(--ink-soft);
+  }
+  .ce-precios strong { color: var(--ink); }
+  .ce-precios .gs-rec { margin-left: auto; }
+  .ce-curso { border: 0; margin: 0 0 1.8rem; padding: 0; min-width: 0; }
+  .ce-curso legend { font-family: var(--font-serif); font-size: 1.25rem; color: var(--ink); margin-bottom: 0.7rem; padding: 0; }
+  .ce-alerta {
+    margin: 0 0 0.8rem; padding: 0.75rem 1rem; border-radius: var(--radius-sm); font-size: 0.88rem; line-height: 1.5;
+    background: color-mix(in srgb, var(--clay) 10%, var(--white)); color: var(--clay-deep);
+  }
+  .ce-mod { border: 1px solid var(--sand); border-radius: var(--radius-sm); background: var(--white); margin-bottom: 0.6rem; }
+  .ce-mod[open] { border-color: color-mix(in srgb, var(--sage) 45%, var(--sand)); }
+  .ce-mod summary {
+    cursor: pointer; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center; gap: 0.8rem; padding: 0.85rem 1rem; min-height: 44px;
+  }
+  .ce-mod summary::-webkit-details-marker { display: none; }
+  .ce-mod summary:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+  .ce-mod__tit { font-weight: 600; color: var(--ink); line-height: 1.35; }
+  .ce-chev { width: 0.55rem; height: 0.55rem; border-right: 2px solid var(--ink-soft); border-bottom: 2px solid var(--ink-soft); transform: rotate(45deg) translateY(-2px); transition: transform 0.2s ease; }
+  .ce-mod[open] .ce-chev { transform: rotate(-135deg) translateY(-2px); }
+  @media (prefers-reduced-motion: reduce) { .ce-chev { transition: none; } }
+  .ce-estado { font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--cream-deep); color: var(--ink-soft); white-space: nowrap; }
+  .ce-estado--panel { background: color-mix(in srgb, var(--sage) 18%, var(--white)); color: var(--sage-deep); }
+  .ce-estado--vacio { background: color-mix(in srgb, var(--clay) 14%, var(--white)); color: var(--clay-deep); }
+  .ce-mod__cuerpo { padding: 0 1rem 1rem; display: grid; gap: 0.9rem; }
+  .ce-modo { display: inline-flex; justify-self: start; gap: 0.2rem; padding: 0.2rem; border-radius: 999px; background: var(--cream-deep); }
+  .ce-modo button {
+    font: inherit; font-size: 0.85rem; font-weight: 600; border: 0; border-radius: 999px; padding: 0.45rem 1rem;
+    background: transparent; color: var(--ink-soft); cursor: pointer; min-height: 36px;
+  }
+  .ce-modo button[aria-selected='true'] { background: var(--white); color: var(--ink); box-shadow: 0 1px 3px rgba(42, 48, 43, 0.12); }
+  .ce-escribir { display: grid; gap: 0; }
+  .ce-escribir[hidden] { display: none; }
+  .ce-herr {
+    display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.4rem; border: 1px solid var(--sand); border-bottom: 0;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--cream);
+  }
+  .ce-herr button {
+    font: inherit; font-size: 0.82rem; font-weight: 600; color: var(--ink); background: var(--white); border: 1px solid var(--sand);
+    border-radius: var(--radius-sm); padding: 0.35rem 0.7rem; cursor: pointer; min-height: 34px;
+  }
+  .ce-herr button:hover { border-color: var(--sage); color: var(--sage-deep); }
+  .ce-herr button[data-herr='negrita'] { font-weight: 800; }
+  .ce-mod textarea {
+    font: inherit; font-weight: 400; font-size: 0.95rem; line-height: 1.65; padding: 0.8rem 0.9rem; border: 1px solid var(--sand);
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm); background: var(--white); color: var(--ink);
+    width: 100%; box-sizing: border-box; resize: vertical; min-height: 16rem;
+  }
+  .ce-mod textarea:focus-visible, .ce-mod input:focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; border-color: var(--sage); }
+  .ce-video { font-size: 0.9rem; }
+  .ce-video small { font-weight: 400; color: var(--ink-soft); margin-left: 0.3rem; }
+  .ce-mod input {
+    font: inherit; font-weight: 400; font-size: 0.95rem; padding: 0.65rem 0.8rem; border: 1px solid var(--sand);
+    border-radius: var(--radius-sm); background: var(--white); color: var(--ink); width: 100%; box-sizing: border-box;
+  }
+  .ce-acc { display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; align-items: center; }
+  .ce-acc .btn[disabled] { opacity: 0.45; cursor: default; transform: none; box-shadow: none; }
+  .ce-restaurar { margin-left: auto; }
+  .ce-msg { font-size: 0.85rem; color: var(--ink-soft); }
+  .ce-msg[data-tono='aviso'] { color: var(--clay-deep); font-weight: 600; }
+  .ce-msg[data-tono='ok'] { color: var(--sage-deep); font-weight: 600; }
+  .ce-msg[data-tono='error'] { color: var(--clay-deep); }
+  .ce-vista { border: 1px solid var(--sand); border-radius: var(--radius-sm); padding: 1.1rem 1.3rem; background: var(--white); min-height: 16rem; }
+  .ce-vista[hidden] { display: none; }
+  /* Misma lectura que ve la alumna (ver ModulosCurso.astro). */
+  .lec { color: var(--ink); line-height: 1.75; font-size: 1rem; max-width: 62ch; }
+  .lec > :first-child { margin-top: 0; }
+  .lec p { margin: 0 0 1rem; }
+  .lec h3 { font-size: 1.2rem; margin: 1.6rem 0 0.6rem; }
+  .lec h4 { font-size: 1.02rem; margin: 1.3rem 0 0.5rem; font-family: var(--font-sans); font-weight: 600; }
+  .lec ul, .lec ol { margin: 0 0 1rem; padding-left: 1.3rem; display: grid; gap: 0.4rem; }
+  .lec__nota { margin: 0.4rem 0 1.2rem; padding: 0.9rem 1.1rem; border-radius: var(--radius-sm); background: var(--cream-deep); color: var(--ink-soft); font-size: 0.94rem; }
+  .lec__nota p { margin: 0; }
+</style>

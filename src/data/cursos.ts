@@ -40,10 +40,17 @@ export type Curso = {
   bajada: string;
   formato: string;
   duracion: string;
+  /**
+   * ¿Ya tiene sus clases en video? Mientras sea false, el curso se lee en la web
+   * (dic-2026): no se muestran minutos ni se promete video. Al grabar, pasarlo a
+   * true y actualizar formato, duración e "incluye".
+   */
+  videos: boolean;
   /** Precio final en pesos uruguayos (lo que se cobra por Mercado Pago). null = a definir. */
   precio: number | null;
   paraQuien: string[];
   programa: { titulo: string; minutos: number; descripcion: string }[];
+  /** Lo que incluye. El PRIMER ítem es el acceso a los módulos (el pack lo junta en uno). */
   incluye: string[];
   /** Clases en video que se habilitan en la página de acceso. */
   clases: Clase[];
@@ -57,9 +64,10 @@ export const CURSOS: Curso[] = [
     titulo: 'Aprende a Ver tu Ser',
     categoria: 'Cuidado de la piel',
     bajada:
-      'Criterio clínico para el cuidado consciente de tu piel. Un entrenamiento de 40 minutos para dejar de comprar por impulso, entender cómo funciona tu barrera cutánea y construir una rutina minimalista, efectiva y sin excesos.',
-    formato: 'Curso online grabado',
-    duracion: '4 clases · 40 minutos',
+      'Criterio clínico para el cuidado consciente de tu piel. Un entrenamiento breve para dejar de comprar por impulso, entender cómo funciona tu barrera cutánea y construir una rutina minimalista, efectiva y sin excesos.',
+    formato: 'Curso online',
+    duracion: '4 módulos para leer a tu ritmo',
+    videos: false,
     precio: 1800,
     paraQuien: [
       'Si tenés un nécessaire lleno de frascos a medio usar y sentís que tu piel sigue reactiva, deshidratada o sin luz.',
@@ -91,7 +99,7 @@ export const CURSOS: Curso[] = [
       },
     ],
     incluye: [
-      'Acceso a las 4 clases en video (40 minutos en total).',
+      'Los 4 módulos en tu cuenta, para leer a tu ritmo, marcar tu avance y volver cuando quieras.',
       'Cuaderno de trabajo descargable: test de autoevaluación de tu piel, planilla de auditoría del nécessaire y matriz de rotación estacional.',
     ],
     clases: [
@@ -108,8 +116,9 @@ export const CURSOS: Curso[] = [
     categoria: 'Maquillaje',
     bajada:
       'Piel real y luz consciente. Aprendé a maquillarte desde el criterio de la cosmetología médica: preparar tu piel para que el maquillaje se funda de forma natural, revisar tu nécessaire para evitar compras innecesarias y resolver un maquillaje de unos 10 minutos sobre una piel bien preparada.',
-    formato: 'Curso online grabado',
-    duracion: '4 clases · 60 minutos',
+    formato: 'Curso online',
+    duracion: '4 módulos para leer a tu ritmo',
+    videos: false,
     precio: 2100,
     paraQuien: [
       'Si sentís que la base se te cuartea, se oxida o te marca la textura.',
@@ -141,7 +150,7 @@ export const CURSOS: Curso[] = [
       },
     ],
     incluye: [
-      'Acceso a las 4 clases en video (60 minutos en total), paso a paso.',
+      'Los 4 módulos en tu cuenta, paso a paso, para leer a tu ritmo y volver cuando quieras.',
       'Manual descargable: del cuidado al color, guía de subtonos, tu kit cápsula de 7 esenciales y calendario de vencimientos.',
     ],
     clases: [

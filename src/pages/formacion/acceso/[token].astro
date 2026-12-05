@@ -4,7 +4,7 @@ import ModulosCurso from '../../../components/formacion/ModulosCurso.astro';
 import MaterialDoc from '../../../components/formacion/MaterialDoc.astro';
 import CursoCabecera from '../../../components/formacion/CursoCabecera.astro';
 import { getSql } from '../../../lib/db';
-import { ensureCursos, progresoDeFicha, vincularInscripcion } from '../../../lib/cursos';
+import { contenidosCursos, ensureCursos, progresoDeFicha, vincularInscripcion, type Contenidos } from '../../../lib/cursos';
 import { cuentaActiva } from '../../../lib/cuenta';
 import { productoFormacion } from '../../../data/cursos';
 import { whatsappLink } from '../../../data/site';
@@ -17,6 +17,7 @@ export const prerender = false;
 const token = String(Astro.params.token ?? '');
 let ins: any = null;
 let hechos: Record<string, string[]> = {};
+let contenidos: Contenidos = {};
 if (/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
   try {
     const sql = getSql();
@@ -28,6 +29,7 @@ if (/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
     if (ins?.estado === 'pagada') {
       const pid = await vincularInscripcion(sql, ins.id);
       if (pid) hechos = await progresoDeFicha(sql, pid);
+      contenidos = await contenidosCursos(sql);
     }
   } catch (e) {
     console.error('Acceso a curso:', e instanceof Error ? e.message : e);
@@ -66,6 +68,7 @@ Astro.response.headers.set('referrer-policy', 'no-referrer');
       )}
       {varios && (
         <nav class="acc__indice" aria-label="Tus cursos">
+          <span class="acc__indice-t">Tus cursos</span>
           {cursos.map((c) => <a href={`#${c.id}`}>{c.titulo}</a>)}
         </nav>
       )}
@@ -73,7 +76,7 @@ Astro.response.headers.set('referrer-policy', 'no-referrer');
       {cursos.map((curso) => (
         <section class="acc__curso" id={curso.id}>
           <CursoCabecera curso={curso} />
-          <ModulosCurso curso={curso} hechos={hechos[curso.id] ?? []} token={token} />
+          <ModulosCurso curso={curso} hechos={hechos[curso.id] ?? []} token={token} contenidos={contenidos[curso.id]} />
           <div class="mcc__mat">
             <MaterialDoc curso={curso} titulo={varios ? `Material: ${curso.titulo}` : 'Tu material'} />
           </div>
@@ -90,7 +93,13 @@ Astro.response.headers.set('referrer-policy', 'no-referrer');
 <style is:global>
   .acc__cuenta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; }
   .acc__cuenta .mc__link { padding: 0; font-weight: 600; color: var(--sage-deep); display: inline-flex; align-items: center; }
-  .acc__indice { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0 0 1.4rem; }
-  .acc__indice a { color: var(--sage-deep); font-weight: 600; text-decoration: none; }
+  .acc__indice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 1.8rem; }
+  .acc__indice-t { width: 100%; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft); }
+  .acc__indice a {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border-radius: 999px;
+    border: 1px solid var(--sand); background: var(--white); color: var(--ink); font-weight: 600; font-size: 0.92rem; text-decoration: none;
+  }
+  .acc__indice a:hover { border-color: var(--sage); color: var(--sage-deep); }
+  .acc__curso { scroll-margin-top: 96px; }
   .acc__curso + .acc__curso { margin-top: 3rem; padding-top: 2.4rem; border-top: 1px solid var(--sand); }
 </style>

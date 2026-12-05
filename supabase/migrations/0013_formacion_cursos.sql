@@ -48,3 +48,15 @@ create table if not exists progreso_cursos (
   primary key (paciente_id, curso_id, clase_id)
 );
 alter table progreso_cursos enable row level security;
+
+-- Lectura y video de cada módulo, editables en /admin → Cursos (dic-2026).
+-- Sin fila, el módulo usa el borrador de src/data/cursos-lectura.ts.
+create table if not exists contenido_cursos (
+  curso_id text not null,
+  clase_id text not null,
+  texto text,
+  video_url text,
+  updated_at timestamptz not null default now(),
+  primary key (curso_id, clase_id)
+);
+alter table contenido_cursos enable row level security;

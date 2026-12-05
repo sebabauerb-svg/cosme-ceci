@@ -14,7 +14,7 @@ const precios = await leerPrecios({ fresco: true });
 const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo, precio: precioVigente(x, precios) }));
 ---
 
-<section class="card" data-tab="alumnas">
+<section class="card" data-tab="formacion">
   <h2>Alumnas</h2>
   <p class="muted">Quién compró cada curso. Cada alumna tiene su link personal: si no le llegó el mail, reenviáselo o mandáselo por WhatsApp.</p>
 
@@ -36,7 +36,7 @@ const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo
   <div id="al-lista"><p class="ag-vacia">Cargando…</p></div>
 
   <details class="al-alta" id="al-alta">
-    <summary><h3>Dar acceso a mano</h3><span class="nv-ayuda">Si pagó por transferencia o es un regalo</span></summary>
+    <summary><span class="al-alta__txt"><h3>Dar acceso a mano</h3><span class="nv-ayuda">Si pagó por transferencia o es un regalo</span></span><span class="ce-chev" aria-hidden="true"></span></summary>
     <form id="al-form" class="al-form" novalidate>
       <label class="nv-campo">Curso
         <select name="producto" required>
@@ -54,8 +54,8 @@ const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo
       <label class="nv-campo">WhatsApp <small>(opcional)</small>
         <input name="telefono" type="tel" inputmode="tel" autocomplete="off" />
       </label>
-      <label class="nv-campo">Monto que pagó <small>(vacío = precio del curso; 0 si es regalo)</small>
-        <input name="monto" inputmode="numeric" autocomplete="off" />
+      <label class="nv-campo">Monto que pagó <small>vacío = el precio del curso · 0 si es un regalo</small>
+        <input name="monto" inputmode="numeric" autocomplete="off" placeholder={productos[0]?.precio ? String(productos[0].precio) : ''} />
       </label>
       <label class="nv-campo">Nota <small>(opcional)</small>
         <input name="nota" autocomplete="off" placeholder="Ej.: transferencia BROU 3/12" />
@@ -107,7 +107,7 @@ const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo
         const tel = wa(f.telefono);
         const msgWa = f.link ? encodeURIComponent(`Hola ${f.nombre.split(' ')[0]}! Este es tu link para entrar a ${f.curso_nombre}: ${f.link}`) : '';
         const pago = f.forma_pago === 'manual'
-          ? `${pesos(f.monto_esperado)} · a mano`
+          ? (Number(f.monto_esperado) === 0 ? 'Regalo' : `${pesos(f.monto_esperado)} · a mano`)
           : `${pesos(f.mp_monto ?? f.monto_esperado)} · Mercado Pago${f.mp_cuotas && f.mp_cuotas > 1 ? ` en ${f.mp_cuotas} cuotas` : ''}`;
         return `<li class="al-fila" data-id="${esc(f.id)}">
           <div class="al-fila__quien">
@@ -156,9 +156,13 @@ const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo
     let t: ReturnType<typeof setTimeout>;
     q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(cargar, 300); });
     est.addEventListener('change', cargar);
-    const tab = document.querySelector<HTMLButtonElement>('.tab[data-ir="alumnas"]');
-    tab?.addEventListener('click', () => { if (!cargada) cargar(); });
-    if (tab?.getAttribute('aria-current') === 'true') cargar();
+    const tab = document.querySelector<HTMLButtonElement>('.tab[data-ir="formacion"]');
+    // Carga la lista cuando la pestaña queda activa (por clic o porque el panel
+    // abre en ella): se observa aria-current, que el script de pestañas puede
+    // poner antes o después de que corra este.
+    const siActiva = () => { if (!cargada && tab?.getAttribute('aria-current') === 'true') cargar(); };
+    if (tab) new MutationObserver(siActiva).observe(tab, { attributes: true, attributeFilter: ['aria-current'] });
+    siActiva();
 
     lista.addEventListener('click', async (ev) => {
       const el = ev.target as HTMLElement;
@@ -196,6 +200,11 @@ const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo
         pintar();
       } catch (err) { alert((err as Error).message); pintar(); }
     });
+
+    // El monto sugerido sigue al curso elegido.
+    const selCurso = form.elements.namedItem('producto') as HTMLSelectElement;
+    const inMonto = form.elements.namedItem('monto') as HTMLInputElement;
+    selCurso.addEventListener('change', () => { inMonto.placeholder = selCurso.selectedOptions[0]?.dataset.precio ?? ''; });
 
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
@@ -236,7 +245,12 @@ const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo
   .al-link[hidden] { display: none; }
   .al-link input { flex: 1; min-width: 0; font: inherit; font-size: 0.85rem; padding: 0.45rem 0.6rem; border: 1px solid var(--sand); border-radius: var(--radius-sm); background: var(--cream); }
   .al-alta { margin-top: 1.8rem; border-top: 1px solid var(--sand); padding-top: 1rem; }
-  .al-alta summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; }
+  .al-alta summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; }
+  .al-alta summary::-webkit-details-marker { display: none; }
+  .al-alta__txt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; }
+  .al-alta[open] .ce-chev { transform: rotate(-135deg) translateY(-2px); }
+  .al-filtros .nv-campo input, .al-filtros .nv-campo select { min-height: 46px; box-sizing: border-box; }
+  .al-form .nv-campo small { margin-left: 0.3rem; }
   .al-alta summary h3 { margin: 0; display: inline; }
   .al-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0.9rem; margin-top: 1rem; }
   .al-form small { font-weight: 400; color: var(--ink-soft); }
