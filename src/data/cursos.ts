@@ -50,6 +50,7 @@ export type Curso = {
   precio: number | null;
   paraQuien: string[];
   programa: { titulo: string; minutos: number; descripcion: string }[];
+  /** Lo que incluye. El PRIMER ítem es el acceso a los módulos (el pack lo junta en uno). */
   incluye: string[];
   /** Clases en video que se habilitan en la página de acceso. */
   clases: Clase[];

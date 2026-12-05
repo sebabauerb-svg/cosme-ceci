@@ -126,7 +126,11 @@ const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las i
               ))}
               <section>
                 <h2>Incluye</h2>
-                <ul class="lista">{cursosPack.flatMap((c) => c.incluye).map((p) => <li>{p}</li>)}</ul>
+                {/* El primer ítem de cada curso es el acceso a sus módulos: en el pack va uno solo. */}
+                <ul class="lista">
+                  <li>Los {cursosPack.reduce((t, c) => t + c.clases.length, 0)} módulos de los {cursosPack.length} cursos en tu cuenta, para hacerlos a tu ritmo y marcar tu avance.</li>
+                  {cursosPack.flatMap((c) => c.incluye.slice(1)).map((p) => <li>{p}</li>)}
+                </ul>
               </section>
             </>
           )}
