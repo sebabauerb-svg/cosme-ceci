@@ -1080,7 +1080,8 @@ const senaLabel = fmt(SENA_UYU);
     }
     $('#pago-link').hidden = true;
     const titulo = $('.done h2');
-    if (titulo && !m.esMembresia) titulo.textContent = 'Tu horario está guardado por 2 horas';
+    if (titulo && !m.esMembresia)
+      titulo.textContent = m.modo === 'total' && state.sesiones.length > 1 ? 'Tus horarios están guardados por 2 horas' : 'Tu horario está guardado por 2 horas';
     if (titulo && m.compra) titulo.textContent = 'Tu compra quedó registrada';
     $('#done-text').textContent = m.compra
       ? `${state.nombre}, registramos tu compra de ${m.servicio}. Falta la transferencia.`
