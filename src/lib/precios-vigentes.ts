@@ -9,10 +9,16 @@
  *
  * Solo corre en el servidor (páginas SSR y endpoints).
  *
- * SEÑA POR TRATAMIENTO (nov-2026, pedido de Sebas): Ceci puede fijar la seña de
- * cada tratamiento (columna `sena`). Vacía = la seña general (SENA_UYU, $700).
- * Solo se COBRA con SENA_POR_TRATAMIENTO_ACTIVA prendida; apagada, todo sigue
- * con $700 aunque haya valores cargados. Ver senaDeReserva().
+ * COBRO DE CADA TRATAMIENTO (Sebas, 5-dic-2026: "se fija desde /admin"). Por
+ * tratamiento, además del valor por sesión y el paquete de 6, Ceci edita:
+ *  - `sena`: la seña para reservarlo. Vacía = la general (SENA_UYU, $700).
+ *    Antes dependía de SENA_POR_TRATAMIENTO_ACTIVA; esa variable ya no se usa.
+ *  - `paquete12`: el paquete de 12 sesiones. Sin fila/columna = el del código;
+ *    0 = sin paquete de 12.
+ *  - `modo`: cómo se reserva ('sena' | 'total' | 'sesion'). Vacío = automático
+ *    (la regla de src/lib/compras.ts → modoReserva, o `reservaCon` del código).
+ * Lo que Ceci no tocó vale lo del código: el comportamiento no cambia hasta que
+ * ella edite algo.
  */
 import { categoriasTratamientos, CONFIRMAR, formatUYU } from '../data/tratamientos';
 import { modalidades } from '../data/modalidades';
@@ -20,11 +26,21 @@ import { CURSOS, PACKS, claveFormacion } from '../data/cursos';
 import { PRECIOS_UYU, SENA_UYU, SESION_ID, senaOnline } from './precios';
 import { getSql } from './db';
 
+/** Cómo se reserva un tratamiento (ver src/lib/compras.ts → modoReserva). */
+export type ModoReserva = 'total' | 'sesion' | 'sena';
+export const MODOS_RESERVA: ModoReserva[] = ['sena', 'total', 'sesion'];
+export const esModoReserva = (v: unknown): v is ModoReserva =>
+  typeof v === 'string' && (MODOS_RESERVA as string[]).includes(v);
+
 export type ValorPrecio = {
   /** Valor por sesión en UYU; null = "Valor en consulta". */
   precio: number | null;
   /** Paquete de 6 sesiones; null = no se muestra. */
   paquete6: number | null;
+  /** Paquete de 12 sesiones; null = no hay. */
+  paquete12: number | null;
+  /** Modo de reserva elegido; null = automático (src/lib/compras.ts → modoReserva). */
+  modo: ModoReserva | null;
   /** Seña para reservar este tratamiento; null = la general (SENA_UYU). */
   sena: number | null;
   /** Sin valor en el código ni en la base: falta que Ceci lo cargue. */
@@ -57,6 +73,8 @@ export function itemsBase(): ItemPrecio[] {
       grupo: 'Consultas',
       precio: PRECIOS_UYU[m.id],
       paquete6: null,
+      paquete12: null,
+      modo: null,
       sena: null,
       pendiente: false,
       conPaquete: false,
@@ -71,6 +89,8 @@ export function itemsBase(): ItemPrecio[] {
         unidad: t.unidad,
         precio: t.precio === CONFIRMAR ? null : t.precio,
         paquete6: typeof t.paquete6 === 'number' ? t.paquete6 : null,
+        paquete12: typeof t.paquete12 === 'number' && t.paquete12 > 0 ? t.paquete12 : null,
+        modo: t.reservaCon ?? null,
         sena: null,
         pendiente: t.precio === CONFIRMAR,
         conPaquete: true,
@@ -85,6 +105,8 @@ export function itemsBase(): ItemPrecio[] {
       grupo: 'Formación',
       precio: c.precio,
       paquete6: null,
+      paquete12: null,
+      modo: null,
       sena: null,
       pendiente: c.precio == null,
       conPaquete: false,
@@ -123,30 +145,32 @@ export async function leerPrecios(opts: { fresco?: boolean } = {}): Promise<Prec
 
   const out: Precios = {};
   for (const i of itemsBase())
-    out[i.clave] = { precio: i.precio, paquete6: i.paquete6, sena: i.sena, pendiente: i.pendiente };
+    out[i.clave] = {
+      precio: i.precio,
+      paquete6: i.paquete6,
+      paquete12: i.paquete12,
+      modo: i.modo,
+      sena: i.sena,
+      pendiente: i.pendiente,
+    };
 
   try {
     const sql = getSql();
-    let filas: any[];
-    try {
-      filas = (await conTimeout(
-        sql`select clave, precio, paquete6, sena from precios` as Promise<any[]>,
-        2500
-      )) as any[];
-    } catch (e) {
-      // Base sin la columna `sena` todavía (se crea al guardar precios desde el
-      // panel): leemos lo de siempre, así los precios NO vuelven a los del código.
-      if (!/column "sena" does not exist/.test(e instanceof Error ? e.message : String(e))) throw e;
-      filas = (await conTimeout(
-        sql`select clave, precio, paquete6, null as sena from precios` as Promise<any[]>,
-        2500
-      )) as any[];
-    }
+    // `select *`: las columnas nuevas (sena, paquete12, modo) se crean recién
+    // cuando Ceci guarda desde el panel. Si todavía no existen, llegan como
+    // undefined y valen las del código; así los precios NUNCA vuelven a los del
+    // código por una columna que falta.
+    const filas = (await conTimeout(sql`select * from precios` as Promise<any[]>, 2500)) as any[];
     for (const f of filas) {
-      if (!(f.clave in out)) continue; // ítem que ya no existe en el catálogo
+      const base = out[f.clave];
+      if (!base) continue; // ítem que ya no existe en el catálogo
       out[f.clave] = {
         precio: f.precio == null ? null : Number(f.precio),
         paquete6: f.paquete6 == null ? null : Number(f.paquete6),
+        // NULL = no lo tocó: el del código. 0 = sin paquete de 12.
+        paquete12: f.paquete12 == null ? base.paquete12 : Number(f.paquete12) > 0 ? Number(f.paquete12) : null,
+        // NULL = automático, salvo una excepción que venga del código (reservaCon).
+        modo: esModoReserva(f.modo) ? f.modo : base.modo,
         sena: f.sena == null ? null : Number(f.sena),
         pendiente: false,
       };
@@ -163,12 +187,6 @@ export async function leerPrecios(opts: { fresco?: boolean } = {}): Promise<Prec
   return out;
 }
 
-/** ¿Se cobra la seña que Ceci cargó por tratamiento? (si no, $700 para todo) */
-export function senaPorTratamientoActiva(): boolean {
-  const v = String(process.env.SENA_POR_TRATAMIENTO_ACTIVA ?? '').trim().toLowerCase();
-  return v === '1' || v === 'true' || v === 'si' || v === 'sí' || v === 'on';
-}
-
 /**
  * Seña que se cobra al reservar. Es la fuente única para /reservar (lo que se
  * muestra) y /api/reservar (lo que se guarda en precio_uyu y valida el webhook).
@@ -177,9 +195,14 @@ export function senaPorTratamientoActiva(): boolean {
  */
 export function senaDeReserva(p: Precios, modalidad: unknown, tratamientoId?: string | null): number | null {
   const base = senaOnline(modalidad);
-  if (base == null || modalidad !== SESION_ID || !tratamientoId || !senaPorTratamientoActiva()) return base;
+  if (base == null || modalidad !== SESION_ID || !tratamientoId) return base;
   const propia = p[claveTratamiento(tratamientoId)]?.sena;
   return propia != null && propia > 0 ? propia : SENA_UYU;
+}
+
+/** ¿Algún tratamiento tiene una seña distinta de la general? (textos de la web) */
+export function haySenasPropias(p: Precios): boolean {
+  return Object.entries(p).some(([k, v]) => k.startsWith('trat:') && v.sena != null && v.sena > 0 && v.sena !== SENA_UYU);
 }
 
 /** Catálogo completo con los valores vigentes (para el panel). */

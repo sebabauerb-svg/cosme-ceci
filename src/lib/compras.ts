@@ -17,8 +17,7 @@
  *
  * El monto lo fija SIEMPRE el servidor desde acá, con los precios vigentes:
  *  - Club: src/data/club.ts (monto + moneda; el Premium es en dólares).
- *  - Paquete de 6: el valor que Ceci carga en /admin → Precios (respaldo: el código).
- *  - Paquete de 12: src/data/tratamientos.ts (todavía no se edita desde el panel).
+ *  - Paquetes de 6 y 12: el valor que Ceci carga en /admin → Precios (respaldo: el código).
  * Solo se venden los paquetes que la web muestra con precio (nada "CONFIRMAR").
  *
  * Después de pagar un paquete, Ceci coordina las sesiones por WhatsApp (decisión
@@ -27,7 +26,9 @@
  */
 import { club, esMembresia } from '../data/club';
 import { categoriasTratamientos } from '../data/tratamientos';
-import { claveTratamiento, type Precios } from './precios-vigentes';
+import { claveTratamiento, type ModoReserva, type Precios, type ValorPrecio } from './precios-vigentes';
+
+export type { ModoReserva };
 
 export type Moneda = 'UYU' | 'USD';
 export type ViaPago = 'mercadopago' | 'transferencia';
@@ -99,12 +100,12 @@ export function productosPaquete(precios: Precios): Producto[] {
           nota,
         });
       }
-      if (typeof t.paquete12 === 'number' && t.paquete12 > 0) {
+      if (v.paquete12 != null && v.paquete12 > 0) {
         out.push({
           id: `paquete12:${t.id}`,
           modalidad: 'paquete',
           nombre: `Paquete de 12 sesiones: ${t.nombre}`,
-          monto: t.paquete12,
+          monto: v.paquete12,
           moneda: 'UYU',
           nota,
         });
@@ -171,8 +172,6 @@ export function diasEntre(a: string, b: string): number {
   return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
 }
 
-export type ModoReserva = 'total' | 'sesion' | 'sena';
-
 /**
  * Cómo se reserva un tratamiento con el cobro online prendido (Sebas, 4-dic):
  *  - 'total': tratamiento de VARIAS sesiones (tiene paquete y valor por sesión).
@@ -182,20 +181,40 @@ export type ModoReserva = 'total' | 'sesion' | 'sena';
  *  - 'sesion': se paga la sesión completa (antes era la regla de los de varias).
  *  - 'sena': seña, como siempre. Los de una sola sesión, sin valor por sesión o
  *    "por zona" (ultracavitación) quedan acá.
- * Una excepción que defina Ceci se carga en el tratamiento (reservaCon,
- * src/data/tratamientos.ts) sin tocar esto. Apagado el cobro online: seña.
+ * Ceci lo elige por tratamiento en /admin → Precios («Cómo se reserva», columna
+ * precios.modo; dic-2026). Vacío = esta regla automática (o `reservaCon` del
+ * código, si hubiera). Apagado el cobro online: seña.
  */
 export function modoReserva(precios: Precios, tratamientoId: unknown): ModoReserva {
   if (!pagoMembresiasActivo() || typeof tratamientoId !== 'string') return 'sena';
-  const t = categoriasTratamientos.flatMap((c) => c.tratamientos).find((x) => x.id === tratamientoId);
   const sesion = productoSesion(precios, tratamientoId);
   const paquetes = paquetesDeTratamiento(precios, tratamientoId);
-  const pedido = t?.reservaCon;
+  // Lo que eligió Ceci en el panel (respaldo: reservaCon del código).
+  const pedido = precios[claveTratamiento(tratamientoId)]?.modo;
   // Lo pedido solo vale si hay con qué cobrarlo; si no, cae a la seña.
   if (pedido === 'total') return paquetes.length ? 'total' : 'sena';
   if (pedido === 'sesion') return sesion ? 'sesion' : 'sena';
   if (pedido === 'sena') return 'sena';
   return sesion && paquetes.length ? 'total' : 'sena';
+}
+
+/** Cómo se nombra cada modo en el panel (/admin → Precios). */
+export const NOMBRE_MODO: Record<ModoReserva, string> = {
+  sena: 'Seña y una sesión',
+  total: 'Tratamiento completo',
+  sesion: 'Sesión completa',
+};
+
+/**
+ * Para el panel: cómo se reserva HOY cada tratamiento con los valores dados
+ * (lo elegido por Ceci, o la regla automática, y si se puede cobrar).
+ */
+export function modosVigentes(items: ({ clave: string } & ValorPrecio)[]): Record<string, ModoReserva> {
+  const p: Precios = Object.fromEntries(items.map((i) => [i.clave, i]));
+  const out: Record<string, ModoReserva> = {};
+  for (const cat of categoriasTratamientos)
+    for (const t of cat.tratamientos) out[claveTratamiento(t.id)] = modoReserva(p, t.id);
+  return out;
 }
 
 /** Compatibilidad: tratamientos que se reservan pagando la sesión completa (sin seña). */

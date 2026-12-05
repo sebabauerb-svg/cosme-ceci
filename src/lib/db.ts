@@ -277,6 +277,12 @@ export async function ensurePrecios(sql: any) {
   `;
   // Seña por tratamiento (nov-2026). Vacía = la general ($700). Ver precios-vigentes.ts.
   await sql`alter table precios add column if not exists sena integer check (sena is null or sena between 0 and 1000000)`;
+  // Cobro de cada tratamiento editable desde el panel (dic-2026). Ver
+  // supabase/migrations/0015_precios_cobro_tratamiento.sql.
+  //  - paquete12: NULL = el valor del código; 0 = sin paquete de 12.
+  //  - modo: NULL = automático (regla de src/lib/compras.ts → modoReserva).
+  await sql`alter table precios add column if not exists paquete12 integer check (paquete12 is null or paquete12 between 0 and 1000000)`;
+  await sql`alter table precios add column if not exists modo text check (modo is null or modo in ('sena','total','sesion'))`;
 }
 
 /**

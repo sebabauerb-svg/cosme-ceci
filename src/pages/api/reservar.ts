@@ -164,7 +164,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   // (el body podría venir manipulado con precio: 1). Ver src/lib/precios.ts.
   // Es la SEÑA que reserva el turno, no el total del servicio: el saldo se
   // abona en la consulta. El webhook de MP valida el pago contra este valor.
-  // La seña puede ser propia del tratamiento (SENA_POR_TRATAMIENTO_ACTIVA):
+  // La seña puede ser propia del tratamiento (la carga Ceci en /admin → Precios):
   // sale de los precios vigentes de la base, igual que lo que muestra /reservar.
   const precios = await leerPrecios();
   let precioNum = senaDeReserva(precios, modalidad, tratamientoElegido?.id ?? null);

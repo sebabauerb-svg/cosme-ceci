@@ -70,7 +70,7 @@ const comprarPaquetes = pagoMembresiasActivo();
                       )}
                     </div>
                     <p>{t.descripcion}</p>
-                    {(t.duracion || (v.precio != null && (v.paquete6 != null || t.paquete12))) && (
+                    {(t.duracion || (v.precio != null && (v.paquete6 != null || v.paquete12 != null))) && (
                       <p class="trat__meta">
                         {t.duracion && <span>{t.duracion}</span>}
                         {v.precio != null && v.paquete6 != null && (
@@ -79,13 +79,13 @@ const comprarPaquetes = pagoMembresiasActivo();
                             {comprarPaquetes && <a class="trat__comprar" href={`/reservar?paquete=paquete6:${t.id}`}>Comprar<span class="sr-only"> paquete de 6 sesiones de {t.nombre}</span></a>}
                           </span>
                         )}
-                        {v.precio != null && t.paquete12 && (
+                        {v.precio != null && v.paquete12 != null && (
                           <span>
-                            Paquete de 12 sesiones: <strong>{formatUYU(t.paquete12)}</strong>
+                            Paquete de 12 sesiones: <strong>{formatUYU(v.paquete12)}</strong>
                             {comprarPaquetes && <a class="trat__comprar" href={`/reservar?paquete=paquete12:${t.id}`}>Comprar<span class="sr-only"> paquete de 12 sesiones de {t.nombre}</span></a>}
                           </span>
                         )}
-                        {v.precio != null && (v.paquete6 != null || t.paquete12) && t.paqueteNota && (
+                        {v.precio != null && (v.paquete6 != null || v.paquete12 != null) && t.paqueteNota && (
                           <span class="trat__paqNota">Sesiones {t.paqueteNota}</span>
                         )}
                       </p>
