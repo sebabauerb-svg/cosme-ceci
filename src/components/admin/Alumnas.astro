@@ -157,8 +157,12 @@ const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo
     q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(cargar, 300); });
     est.addEventListener('change', cargar);
     const tab = document.querySelector<HTMLButtonElement>('.tab[data-ir="formacion"]');
-    tab?.addEventListener('click', () => { if (!cargada) cargar(); });
-    if (tab?.getAttribute('aria-current') === 'true') cargar();
+    // Carga la lista cuando la pestaña queda activa (por clic o porque el panel
+    // abre en ella): se observa aria-current, que el script de pestañas puede
+    // poner antes o después de que corra este.
+    const siActiva = () => { if (!cargada && tab?.getAttribute('aria-current') === 'true') cargar(); };
+    if (tab) new MutationObserver(siActiva).observe(tab, { attributes: true, attributeFilter: ['aria-current'] });
+    siActiva();
 
     lista.addEventListener('click', async (ev) => {
       const el = ev.target as HTMLElement;
