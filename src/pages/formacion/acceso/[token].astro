@@ -68,6 +68,7 @@ Astro.response.headers.set('referrer-policy', 'no-referrer');
       )}
       {varios && (
         <nav class="acc__indice" aria-label="Tus cursos">
+          <span class="acc__indice-t">Tus cursos</span>
           {cursos.map((c) => <a href={`#${c.id}`}>{c.titulo}</a>)}
         </nav>
       )}
@@ -92,7 +93,13 @@ Astro.response.headers.set('referrer-policy', 'no-referrer');
 <style is:global>
   .acc__cuenta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; }
   .acc__cuenta .mc__link { padding: 0; font-weight: 600; color: var(--sage-deep); display: inline-flex; align-items: center; }
-  .acc__indice { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0 0 1.4rem; }
-  .acc__indice a { color: var(--sage-deep); font-weight: 600; text-decoration: none; }
+  .acc__indice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 1.8rem; }
+  .acc__indice-t { width: 100%; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft); }
+  .acc__indice a {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border-radius: 999px;
+    border: 1px solid var(--sand); background: var(--white); color: var(--ink); font-weight: 600; font-size: 0.92rem; text-decoration: none;
+  }
+  .acc__indice a:hover { border-color: var(--sage); color: var(--sage-deep); }
+  .acc__curso { scroll-margin-top: 96px; }
   .acc__curso + .acc__curso { margin-top: 3rem; padding-top: 2.4rem; border-top: 1px solid var(--sand); }
 </style>

@@ -107,7 +107,7 @@ const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo
         const tel = wa(f.telefono);
         const msgWa = f.link ? encodeURIComponent(`Hola ${f.nombre.split(' ')[0]}! Este es tu link para entrar a ${f.curso_nombre}: ${f.link}`) : '';
         const pago = f.forma_pago === 'manual'
-          ? `${pesos(f.monto_esperado)} · a mano`
+          ? (Number(f.monto_esperado) === 0 ? 'Regalo' : `${pesos(f.monto_esperado)} · a mano`)
           : `${pesos(f.mp_monto ?? f.monto_esperado)} · Mercado Pago${f.mp_cuotas && f.mp_cuotas > 1 ? ` en ${f.mp_cuotas} cuotas` : ''}`;
         return `<li class="al-fila" data-id="${esc(f.id)}">
           <div class="al-fila__quien">

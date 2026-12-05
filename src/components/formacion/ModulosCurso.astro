@@ -52,7 +52,7 @@ const pct = total ? Math.round((n / total) * 100) : 0;
               <span class="visually-hidden" data-estado>{hecho ? 'Hecho' : 'Sin hacer'}</span>
             </summary>
             <div class="mod__cuerpo">
-              <p class="mod__desc">{c.descripcion}</p>
+              {!html && <p class="mod__desc">{c.descripcion}</p>}
               {yt ? (
                 <div class="mod__video">
                   <iframe
