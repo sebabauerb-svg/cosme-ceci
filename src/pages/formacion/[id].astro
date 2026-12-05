@@ -38,7 +38,9 @@ const minutos = (c: Curso) => c.programa.reduce((t, m) => t + m.minutos, 0);
 const totalMin = curso ? minutos(curso) : cursosPack.reduce((t, c) => t + minutos(c), 0);
 const eyebrow = curso
   ? `${curso.formato} · ${curso.duracion}`
-  : `Pack · ${cursosPack.length} cursos online · ${totalMin} minutos`;
+  : `Pack · ${cursosPack.length} cursos online${cursosPack.every((c) => c.videos) ? ` · ${totalMin} minutos` : ''}`;
+// Sin videos, el curso se lee: no se muestran minutos.
+const conMin = (c: Curso | null) => !!c?.videos;
 const ahorro = pack && precio != null ? precioSeparado(pack, precios) - precio : 0;
 // Pack que incluye este curso (para ofrecerlo al costado).
 const packDelCurso = curso ? PACKS.find((p) => p.cursos.includes(curso.id)) : null;
@@ -87,13 +89,13 @@ const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las i
                     <li>
                       <span class="programa__n">{String(i + 1).padStart(2, '0')}</span>
                       <div>
-                        <h3>{m.titulo} <small>{m.minutos} min</small></h3>
+                        <h3>{m.titulo} {conMin(curso) && <small>{m.minutos} min</small>}</h3>
                         <p>{m.descripcion}</p>
                       </div>
                     </li>
                   ))}
                 </ol>
-                <p class="programa__total">{totalMin} minutos en total.</p>
+                {conMin(curso) && <p class="programa__total">{totalMin} minutos en total.</p>}
               </section>
 
               <section>
@@ -113,7 +115,7 @@ const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las i
                       <li>
                         <span class="programa__n">{String(i + 1).padStart(2, '0')}</span>
                         <div>
-                          <h3>{m.titulo} <small>{m.minutos} min</small></h3>
+                          <h3>{m.titulo} {conMin(c) && <small>{m.minutos} min</small>}</h3>
                           <p>{m.descripcion}</p>
                         </div>
                       </li>

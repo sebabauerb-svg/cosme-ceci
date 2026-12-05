@@ -48,7 +48,7 @@ const pct = total ? Math.round((n / total) * 100) : 0;
             <summary>
               <span class="mod__check" aria-hidden="true">{hecho ? '✓' : i + 1}</span>
               <span class="mod__tit">{c.titulo}</span>
-              <span class="mod__min">{c.minutos} min</span>
+              <span class="mod__min">{yt ? `${c.minutos} min` : html ? 'Lectura' : ''}</span>
               <span class="visually-hidden" data-estado>{hecho ? 'Hecho' : 'Sin hacer'}</span>
             </summary>
             <div class="mod__cuerpo">

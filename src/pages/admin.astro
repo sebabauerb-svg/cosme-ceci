@@ -115,8 +115,7 @@ if (authed) {
             <button class="tab" data-ir="precios">Precios</button>
             <button class="tab" data-ir="novedades">Novedades</button>
             <button class="tab" data-ir="newsletter">Newsletter</button>
-            <button class="tab" data-ir="cursos">Cursos</button>
-            {formacionActiva() && <button class="tab" data-ir="alumnas">Alumnas</button>}
+            <button class="tab" data-ir="formacion">Formación</button>
           </nav>
 
           <section class="card" data-tab="agenda">
@@ -228,6 +227,9 @@ if (authed) {
               {gruposPrecios.map((g) => (
                 <fieldset class="pr-grupo">
                   <legend>{g.grupo}</legend>
+                  {g.grupo === 'Formación' && (
+                    <p class="muted pr-nota">Precio final que paga la alumna por Mercado Pago, en las cuotas que permita tu cuenta. Conviene que el pack valga menos que los dos cursos por separado.</p>
+                  )}
                   {g.items.map((it) => (
                     <div class="pr-item" data-clave={it.clave}>
                       <div class="pr-item__nom">
@@ -328,8 +330,8 @@ if (authed) {
 
           <Pacientes />
 
-          <CursosEditor />
           {formacionActiva() && <Alumnas />}
+          <CursosEditor />
 
           <section class="card" data-tab="novedades">
             <div class="card__head">
@@ -2493,6 +2495,7 @@ if (authed) {
   /* Precios */
   .pr-grupo { border: 0; padding: 0; margin: 1.6rem 0 0; min-width: 0; }
   .pr-grupo legend { font-size: 0.74rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--clay-deep); font-weight: 600; margin-bottom: 0.4rem; }
+  .pr-nota { margin: 0.2rem 0 0.4rem; font-size: 0.88rem; }
   .pr-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 1.2rem; padding: 0.9rem 0; border-top: 1px solid var(--sand); }
   .pr-item__nom { font-weight: 600; color: var(--ink); display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; }
   .pr-item__nom small { font-weight: 400; color: var(--ink-soft); }
