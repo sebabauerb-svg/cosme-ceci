@@ -294,7 +294,12 @@ export const POST: APIRoute = async ({ request }) => {
               descripcion: [
                 `Servicio: ${nombreModalidad}`,
                 paqueteInfo
-                  ? `Tratamiento completo pago (${paqueteInfo.nombre}): esta es la sesión 1. Las siguientes, a coordinar.`
+                  ? `Tratamiento completo pago (${paqueteInfo.nombre}): esta es la sesión 1${paqueteInfo.sesiones ? ` de ${paqueteInfo.sesiones}` : ''}. ` +
+                    (paqueteInfo.sesiones && paqueteInfo.fechas.length >= paqueteInfo.sesiones
+                      ? 'Las demás ya están agendadas.'
+                      : paqueteInfo.fechas.length > 1
+                        ? `Agendadas por la web: ${paqueteInfo.fechas.length}; el resto, a coordinar.`
+                        : 'Las siguientes, a coordinar.')
                   : '',
                 d.sede ? `Sede: ${sedeConDireccion(d.sede)}` : 'Online',
                 `Cliente: ${d.nombre}`,
