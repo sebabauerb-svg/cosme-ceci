@@ -457,6 +457,8 @@ type DatosCompra = {
   email?: string | null;
   /** Monto ya formateado con su moneda ("$4.320", "U$S 200"). */
   monto: string;
+  /** Moneda del precio ('USD' = Club Premium): elige la cuenta para transferir. */
+  moneda?: string | null;
   via: 'mercadopago' | 'transferencia';
   /** Concepto de la transferencia ("Club Ana Pérez"). */
   concepto?: string;
@@ -480,7 +482,7 @@ function bloqueCompra(d: DatosCompra) {
 
 function bloqueTransferenciaCompra(d: DatosCompra) {
   if (!hayDatosTransferencia()) return '';
-  const filas = [...filasTransferencia(), { label: 'Concepto', valor: d.concepto ?? d.nombre }]
+  const filas = [...filasTransferencia(d.moneda ?? 'UYU'), { label: 'Concepto', valor: d.concepto ?? d.nombre }]
     .map((f) => `<p style="margin:4px 0"><strong>${esc(f.label)}:</strong> ${esc(f.valor)}</p>`)
     .join('');
   return `<div style="background:#f6f4ef;border-radius:10px;padding:14px 18px;margin:16px 0">

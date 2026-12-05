@@ -130,6 +130,8 @@ const gruposTrat = [...new Set(tratamientos.map((t) => t.grupo))].map((g) => ({
 // Datos bancarios para señar por transferencia. Si todavía no se cargaron en
 // src/data/pago.ts, la web no inventa nada: dice que Ceci los pasa por WhatsApp.
 const datosBanco = hayDatosTransferencia() ? filasTransferencia() : [];
+// Compras en dólares (Club Premium): se transfieren a la cuenta en dólares.
+const datosBancoUsd = hayDatosTransferencia() ? filasTransferencia('USD') : [];
 const senaLabel = fmt(SENA_UYU);
 ---
 
@@ -303,19 +305,24 @@ const senaLabel = fmt(SENA_UYU);
           <div class="banco" id="datos-banco" hidden>
             <p class="banco__t" id="banco-t">Datos para transferir la seña de {senaLabel}</p>
             {datosBanco.length ? (
-              <dl class="banco__list">
-                {datosBanco.map((f) => (
+              [
+                { id: 'banco-uyu', filas: datosBanco, oculto: false },
+                { id: 'banco-usd', filas: datosBancoUsd, oculto: true },
+              ].map((cuenta) => (
+                <dl class="banco__list" id={cuenta.id} hidden={cuenta.oculto}>
+                  {cuenta.filas.map((f) => (
+                    <div class="banco__row">
+                      <dt>{f.label}</dt>
+                      <dd>{f.valor}</dd>
+                    </div>
+                  ))}
+                  {/* El concepto lleva el nombre de quien reserva: lo completa el JS. */}
                   <div class="banco__row">
-                    <dt>{f.label}</dt>
-                    <dd>{f.valor}</dd>
+                    <dt>Concepto</dt>
+                    <dd class="banco-concepto">{CONCEPTO_PREFIJO}</dd>
                   </div>
-                ))}
-                {/* El concepto lleva el nombre de quien reserva: lo completa el JS. */}
-                <div class="banco__row">
-                  <dt>Concepto</dt>
-                  <dd id="banco-concepto">{CONCEPTO_PREFIJO}</dd>
-                </div>
-              </dl>
+                </dl>
+              ))
             ) : (
               <p class="banco__fallback">Ceci te pasa los datos de la cuenta por WhatsApp. Escribile con el botón de acá abajo y te responde con todo.</p>
             )}
@@ -947,8 +954,14 @@ const senaLabel = fmt(SENA_UYU);
       ? `Datos para transferir ${m.compra.transf}`
       : `Datos para transferir ${queTransfiere(m)}`;
     // El concepto lleva el nombre para que Ceci identifique la transferencia.
-    const concepto = $('#banco-concepto');
-    if (concepto) concepto.textContent = `${m.compra ? (m.compra.esPaquete ? 'Paquete' : 'Club') : conceptoPrefijo} ${state.nombre}`;
+    const textoConcepto = `${m.compra ? (m.compra.esPaquete ? 'Paquete' : 'Club') : conceptoPrefijo} ${state.nombre}`;
+    document.querySelectorAll('.banco-concepto').forEach((el) => (el.textContent = textoConcepto));
+    // Compra en dólares (Club Premium): la cuenta en dólares; todo lo demás, la de pesos.
+    const enUsd = !!m.compra?.enPesosMp;
+    const cuentaUyu = $('#banco-uyu');
+    const cuentaUsd = $('#banco-usd');
+    if (cuentaUyu) cuentaUyu.hidden = enUsd;
+    if (cuentaUsd) cuentaUsd.hidden = !enUsd;
     goTo(5);
   });
 
