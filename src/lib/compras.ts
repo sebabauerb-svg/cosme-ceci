@@ -156,14 +156,20 @@ export const esProductoPaquete = (producto: unknown) => typeof producto === 'str
 
 /**
  * Separación mínima entre sesiones al agendar el tratamiento completo, si el
- * tratamiento no tiene la suya (frecuenciaDias). PENDIENTE: confirmar con Ceci
- * la de cada tratamiento (decisión de Sebas, 5-dic: "depende del tratamiento").
+ * tratamiento ni su categoría tienen la suya (frecuenciaDias). Ceci, 5-dic-2026:
+ * corporales hasta 2 por semana (categoría corporal = 3 días), el resto 1 por semana.
  */
 export const FRECUENCIA_DIAS_POR_DEFECTO = 7;
 
 export function frecuenciaDias(tratamientoId: unknown): number {
-  const t = categoriasTratamientos.flatMap((c) => c.tratamientos).find((x) => x.id === tratamientoId);
-  return t?.frecuenciaDias && t.frecuenciaDias > 0 ? t.frecuenciaDias : FRECUENCIA_DIAS_POR_DEFECTO;
+  for (const c of categoriasTratamientos) {
+    const t = c.tratamientos.find((x) => x.id === tratamientoId);
+    if (!t) continue;
+    if (t.frecuenciaDias && t.frecuenciaDias > 0) return t.frecuenciaDias;
+    if (c.frecuenciaDias && c.frecuenciaDias > 0) return c.frecuenciaDias;
+    break;
+  }
+  return FRECUENCIA_DIAS_POR_DEFECTO;
 }
 
 /** Días entre dos fechas 'YYYY-MM-DD'. */

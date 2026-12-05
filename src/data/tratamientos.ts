@@ -63,6 +63,8 @@ export type CategoriaTratamiento = {
   grupo: string;
   titulo: string;
   intro: string;
+  /** Días mínimos entre sesiones para toda la categoría (si el tratamiento no define los suyos). */
+  frecuenciaDias?: number;
   tratamientos: Tratamiento[];
 };
 
@@ -221,6 +223,8 @@ export const categoriasTratamientos: CategoriaTratamiento[] = [
     grupo: 'Tratamientos Corporales',
     titulo: 'Remodelación y Firmeza',
     intro: 'Cuidado corporal de alta gama, zona por zona.',
+    // Ceci (5-dic-2026): los corporales admiten hasta 2 sesiones por semana.
+    frecuenciaDias: 3,
     tratamientos: [
       {
         id: 'ultracavitacion',
