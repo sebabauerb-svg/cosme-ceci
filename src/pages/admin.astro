@@ -15,6 +15,7 @@ import Pacientes from '../components/admin/Pacientes.astro';
 import Alumnas from '../components/admin/Alumnas.astro';
 import CursosEditor from '../components/admin/CursosEditor.astro';
 import { formacionActiva } from '../lib/cursos';
+import { perfilActivo } from '../lib/cuenta';
 
 // WhatsApp automático: cambia los textos del panel ("te avisamos por WhatsApp").
 const waAuto = whatsappConfigurado();
@@ -26,6 +27,54 @@ const cobroOnline = pagoMembresiasActivo();
 let modosHoy: Record<string, ModoReserva> = {};
 
 const authed = isAdmin(Astro.cookies);
+
+// ---------- Navegación del panel (rediseño dic-2026) ----------
+// Secciones por tarea de Ceci. Cada vista es el valor de data-tab de sus
+// tarjetas y de data-ir de su botón .tab. `contador` = qué número se muestra.
+type Vista = { id: string; nombre: string; contador?: string };
+type Seccion = { id: string; nombre: string; titulo: string; vistas: Vista[]; contador?: string };
+const SECCIONES: Seccion[] = [
+  { id: 'hoy', nombre: 'Hoy', titulo: 'Hoy', vistas: [{ id: 'hoy', nombre: 'Hoy' }], contador: 'hoy' },
+  { id: 'agenda', nombre: 'Agenda', titulo: 'Agenda', vistas: [
+    { id: 'seguimiento', nombre: 'Turnos' },
+    { id: 'agenda', nombre: 'Horarios' },
+    { id: 'historial', nombre: 'Historial' },
+  ] },
+  { id: 'pacientes', nombre: 'Pacientes', titulo: 'Pacientes', vistas: [{ id: 'pacientes', nombre: 'Pacientes' }] },
+  { id: 'cobros', nombre: 'Cobros', titulo: 'Cobros', contador: 'confirmar', vistas: [
+    { id: 'reservas', nombre: 'Por confirmar', contador: 'confirmar' },
+    { id: 'compras', nombre: 'Compras' },
+  ] },
+  { id: 'contenido', nombre: 'Contenido', titulo: 'Contenido', vistas: [
+    { id: 'novedades', nombre: 'Novedades' },
+    { id: 'newsletter', nombre: 'Newsletter' },
+    { id: 'formacion', nombre: 'Cursos' },
+  ] },
+  { id: 'ajustes', nombre: 'Ajustes', titulo: 'Precios y ajustes', vistas: [
+    { id: 'precios', nombre: 'Precios' },
+    { id: 'estado', nombre: 'Qué está prendido' },
+  ] },
+];
+// Íconos de trazo (24×24), sin emoji.
+const trazo = (d: string) => `<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+const ICONOS: Record<string, string> = {
+  hoy: trazo('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  agenda: trazo('<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>'),
+  pacientes: trazo('<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.2-3.6 4.2-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/>'),
+  cobros: trazo('<rect x="2.5" y="6" width="19" height="13" rx="2.5"/><path d="M2.5 10.5h19M6.5 15h4"/>'),
+  contenido: trazo('<path d="M5 3.5h10l4 4v13H5z"/><path d="M14.5 3.5V8H19M8.5 12.5h7M8.5 16h5"/>'),
+  ajustes: trazo('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
+  salir: trazo('<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14M10 16.5 14.5 12 10 7.5M14.5 12H4"/>'),
+};
+// "Qué está prendido": solo lectura de los interruptores de Vercel.
+const ESTADO = [
+  { nombre: 'Cobro online de Club, paquetes y tratamientos', detalle: 'Mercado Pago y transferencia desde /reservar', on: pagoMembresiasActivo() },
+  { nombre: 'WhatsApp automático', detalle: 'Confirmaciones y recordatorios sin que los mandes vos', on: waAuto },
+  { nombre: 'Aviso "te toca volver"', detalle: 'Mensaje automático a quienes consultaron hace 1 o 2 meses', on: process.env.VUELTA_ACTIVA === 'true' },
+  { nombre: 'Mi cuenta para pacientes', detalle: 'Registro y perfil de pacientes en la web', on: perfilActivo() },
+  { nombre: 'Venta de cursos', detalle: 'Inscripciones en /formacion', on: formacionActiva() },
+  { nombre: 'Publicar novedades desde el panel', detalle: 'Guardar y publicar entradas del blog', on: editorNovedades },
+];
 
 const SEDES = [
   { slug: 'montevideo', nombre: 'Montevideo', dur: 45 },
@@ -86,9 +135,9 @@ if (authed) {
 ---
 
 <Base title="Panel de Ceci" path="/admin">
-  <main class="admin">
-    <div class="container">
+  <main class:list={['admin', authed && 'admin--panel']}>
       {!authed ? (
+        <div class="container">
         <div class="login">
           <h1>Panel de Ceci</h1>
           <p>Ingresá tu contraseña para administrar horarios y ver reservas.</p>
@@ -100,27 +149,87 @@ if (authed) {
           </form>
           <p id="login-error" class="login__err" hidden></p>
         </div>
+        </div>
       ) : (
         <div class="panel" data-wa-auto={waAuto ? '1' : '0'}>
-          <header class="panel__head">
-            <h1>Panel de Ceci</h1>
-            <button id="logout" class="btn btn--ghost">Salir</button>
+          <!-- Navegación por tarea (dic-2026): 5 secciones + ajustes. Cada sección
+               agrupa vistas; cada vista es un botón .tab[data-ir] (los componentes
+               observan su aria-current para cargar perezoso) y muestra las
+               .card[data-tab] con ese nombre. -->
+          <nav class="pnav" aria-label="Secciones del panel">
+            <div class="pnav__marca">Panel de Ceci</div>
+            {SECCIONES.filter((s) => s.id !== 'ajustes').map((s) => (
+              <button type="button" class="pnav__it" data-sec={s.id}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICONOS[s.id]}></svg>
+                <span class="pnav__txt">{s.nombre}</span>
+                {s.contador && <span class="cnt" data-cuenta={s.contador} hidden></span>}
+              </button>
+            ))}
+            <div class="pnav__pie">
+              <button type="button" class="pnav__it" data-sec="ajustes">
+                <svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICONOS.ajustes}></svg>
+                <span class="pnav__txt">Precios y ajustes</span>
+              </button>
+              <button type="button" class="pnav__it" id="logout">
+                <svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICONOS.salir}></svg>
+                <span class="pnav__txt">Salir</span>
+              </button>
+            </div>
+          </nav>
+
+          <header class="ptop">
+            <span class="ptop__t" id="ptop-titulo">Panel de Ceci</span>
+            <button type="button" class="ptop__aj" data-sec="ajustes" aria-label="Precios y ajustes">
+              <svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICONOS.ajustes}></svg>
+            </button>
           </header>
 
+          <div class="pcuerpo">
+          <div class="pcuerpo__in">
           {dbError && <p class="login__err">Error de base de datos: {dbError}</p>}
 
-          <!-- Una tarea por pestaña: cargar horarios, confirmar pacientes, y
-               seguimiento de cobros y mensajes. -->
-          <nav class="tabs" aria-label="Secciones del panel">
-            <button class="tab" data-ir="agenda" aria-current="true">Agenda</button>
-            <button class="tab" data-ir="reservas">Reservas</button>
-            <button class="tab" data-ir="seguimiento">Seguimiento</button>
-            <button class="tab" data-ir="pacientes">Pacientes</button>
-            <button class="tab" data-ir="precios">Precios</button>
-            <button class="tab" data-ir="novedades">Novedades</button>
-            <button class="tab" data-ir="newsletter">Newsletter</button>
-            <button class="tab" data-ir="formacion">Formación</button>
-          </nav>
+          {SECCIONES.map((s) => (
+            <div class="psec" data-sec-cab={s.id} hidden>
+              <h1 class="psec__t">{s.titulo}</h1>
+              {s.vistas.length > 1 ? (
+                <nav class="seg" aria-label={s.nombre}>
+                  {s.vistas.map((v) => (
+                    <button type="button" class="tab" data-ir={v.id} data-sec={s.id} aria-current="false">
+                      {v.nombre}{v.contador && <span class="cnt" data-cuenta={v.contador} hidden></span>}
+                    </button>
+                  ))}
+                </nav>
+              ) : (
+                <button type="button" class="tab" data-ir={s.vistas[0].id} data-sec={s.id} aria-current="false" hidden>{s.nombre}</button>
+              )}
+            </div>
+          ))}
+
+          <section class="card hoy" data-tab="hoy">
+            <div class="hoy__grid">
+              <div class="hoy__col">
+                <div class="blq">
+                  <div class="blq__h"><h2>Para confirmar</h2><span class="blq__ayuda">La que vence primero, arriba</span></div>
+                  <div id="hoy-confirmar"><div class="esq"><i></i><i></i><i></i></div></div>
+                </div>
+                <div class="blq">
+                  <div class="blq__h"><h2>Hoy en el consultorio</h2><button type="button" class="enlace" data-ir-vista="seguimiento">Ver todos los turnos</button></div>
+                  <div id="hoy-turnos"><div class="esq"><i></i><i></i><i></i></div></div>
+                </div>
+              </div>
+              <div class="hoy__col">
+                <div class="blq">
+                  <div class="blq__h"><h2>Mañana: recordatorios</h2></div>
+                  <p class="blq__ayuda">El mail sale solo a la mañana a quienes tienen email. Por WhatsApp lo mandás vos: preparalo acá y se marca como recordada.</p>
+                  <div id="hoy-manana"><div class="esq"><i></i><i></i></div></div>
+                </div>
+                <div class="blq">
+                  <div class="blq__h"><h2>También</h2></div>
+                  <div id="hoy-tambien"><div class="esq"><i></i><i></i></div></div>
+                </div>
+              </div>
+            </div>
+          </section>
 
           <section class="card" data-tab="agenda">
             <h2>Tu disponibilidad</h2>
@@ -207,7 +316,7 @@ if (authed) {
             <div id="por-confirmar"><p class="ag-vacia">Cargando…</p></div>
           </section>
 
-          <section class="card" data-tab="reservas">
+          <section class="card" data-tab="compras">
             <div class="card__head">
               <div>
                 <h2>Compras y sesiones pagadas completas</h2>
@@ -520,8 +629,9 @@ if (authed) {
             <div id="agenda"><p class="muted">Cargando…</p></div>
           </section>
 
-          <section class="card" data-tab="reservas">
-            <h2>Reservas ({reservas.length})</h2>
+          <section class="card" data-tab="historial">
+            <h2>Todas las reservas</h2>
+            <p class="muted">Las últimas {reservas.length}, de la web y a mano, de la más nueva a la más vieja. Para cobrar, mover o mandar un mensaje, usá Turnos.</p>
             {reservas.length === 0 ? (
               <p class="muted">Todavía no hay reservas.</p>
             ) : (
@@ -533,19 +643,19 @@ if (authed) {
                   <tbody>
                     {reservas.map((r) => (
                       <tr>
-                        <td>{r.modalidad === 'manual' ? 'Reserva manual' : r.modalidad}</td>
-                        <td>{r.sede}</td>
-                        <td>{fmtFechaTabla(r.fecha)}</td>
-                        <td>{r.hora ?? '—'}</td>
-                        <td>{r.nombre}</td>
-                        <td>{r.telefono && r.telefono !== '—' ? (
+                        <td data-l="Servicio">{r.modalidad === 'manual' ? 'Reserva manual' : r.modalidad}</td>
+                        <td data-l="Lugar">{r.sede}</td>
+                        <td data-l="Día">{fmtFechaTabla(r.fecha)}</td>
+                        <td data-l="Hora">{r.hora ?? '—'}</td>
+                        <td data-l="Nombre" class="grid__nom">{r.nombre}</td>
+                        <td data-l="WhatsApp">{r.telefono && r.telefono !== '—' ? (
                           <a class="tel-link" href={`https://wa.me/598${String(r.telefono).replace(/\D/g, '').replace(/^(598|0)/, '')}`} target="_blank" rel="noopener">{r.telefono}</a>
                         ) : '—'}</td>
-                        <td><span class={`badge badge--${r.estado}`}>{r.estado}</span></td>
-                        <td>{r.estado === 'confirmada' ? (
+                        <td data-l="Estado"><span class={`badge badge--${r.estado}`}>{r.estado}</span></td>
+                        <td data-l="Pago">{r.estado === 'confirmada' ? (
                           <button class="pago-tog" data-id={r.id} data-pagado={r.pagado ? '1' : '0'} data-monto={r.monto_cobrado != null ? String(Math.round(Number(r.monto_cobrado))) : ''}>{(r.pagado ? '✓ cobrado' : 'pendiente') + (r.monto_cobrado != null ? ' $' + Math.round(Number(r.monto_cobrado)) : '')}</button>
                         ) : '—'}</td>
-                        <td><button class="del" data-id={r.id}>Borrar</button></td>
+                        <td class="grid__acc"><button class="del" data-id={r.id}>Borrar</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -553,36 +663,166 @@ if (authed) {
               </div>
             )}
           </section>
+
+          <section class="card" data-tab="estado">
+            <div class="card__head">
+              <div>
+                <h2>Qué está prendido en la web</h2>
+                <p class="muted">Solo para mirar: estos interruptores se cambian en Vercel (los maneja Sebas).</p>
+              </div>
+            </div>
+            <ul class="est">
+              {ESTADO.map((e) => (
+                <li class="est__it">
+                  <span><strong>{e.nombre}</strong><small>{e.detalle}</small></span>
+                  <span class:list={['chip', e.on ? 'chip--ok' : 'chip--info']}>{e.on ? 'Prendido' : 'Apagado'}</span>
+                </li>
+              ))}
+            </ul>
+            <div class="est__pie">
+              <button type="button" class="btn btn--ghost" data-logout>Salir del panel</button>
+            </div>
+          </section>
+          </div>
+          </div>
+
+          <nav class="ptab" aria-label="Secciones del panel">
+            {SECCIONES.filter((s) => s.id !== 'ajustes').map((s) => (
+              <button type="button" class="ptab__it" data-sec={s.id}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICONOS[s.id]}></svg>
+                <span>{s.nombre}</span>
+                {s.contador && <span class="cnt" data-cuenta={s.contador} hidden></span>}
+              </button>
+            ))}
+          </nav>
+
+          <div class="aviso" id="cg-aviso" role="status" aria-live="polite" hidden></div>
         </div>
       )}
-    </div>
   </main>
 </Base>
 
 <script>
-  // ---------- Pestañas del panel ----------
-  // Recuerda la última pestaña: Ceci suele entrar a hacer lo mismo varias veces
-  // seguidas (cargar horarios, o confirmar una tanda de reservas).
+  // ---------- Piezas comunes: aviso (toast) y confirmación en dos toques ----------
+  // El aviso reemplaza a alert(): lo que salió bien se va solo; los errores
+  // quedan un rato más y se pueden cerrar tocándolos.
   (() => {
-    const tabs = document.querySelectorAll<HTMLButtonElement>('.tab');
+    let t: ReturnType<typeof setTimeout> | null = null;
+    (window as any).cgAviso = (texto: string, tipo: 'ok' | 'error' = 'ok') => {
+      const el = document.getElementById('cg-aviso');
+      if (!el) { if (tipo === 'error') alert(texto); return; }
+      el.textContent = texto;
+      el.className = 'aviso' + (tipo === 'error' ? ' aviso--error' : '');
+      el.hidden = false;
+      if (t) clearTimeout(t);
+      t = setTimeout(() => { el.hidden = true; }, tipo === 'error' ? 7000 : 3200);
+    };
+    document.getElementById('cg-aviso')?.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).hidden = true; });
+    /**
+     * Reemplaza a confirm() (el navegador del panel lo bloquea): el primer toque
+     * "arma" el botón con el texto de aviso y el segundo, dentro de 4 s, confirma.
+     * Devuelve true solo en el segundo toque.
+     */
+    (window as any).cgDosToques = (btn: HTMLElement, texto: string): boolean => {
+      if (btn.dataset.armado === '1') {
+        btn.dataset.armado = '';
+        btn.classList.remove('is-armado');
+        if (btn.dataset.textoOrig != null) btn.textContent = btn.dataset.textoOrig;
+        clearTimeout(Number(btn.dataset.armadoT));
+        return true;
+      }
+      btn.dataset.textoOrig = btn.textContent ?? '';
+      btn.dataset.armado = '1';
+      btn.classList.add('is-armado');
+      btn.textContent = texto;
+      btn.dataset.armadoT = String(setTimeout(() => {
+        btn.dataset.armado = '';
+        btn.classList.remove('is-armado');
+        btn.textContent = btn.dataset.textoOrig ?? '';
+      }, 4000));
+      return false;
+    };
+  })();
+
+  const avisoError = (t: string) => (window as any).cgAviso(t, 'error');
+  const dosToques = (b: HTMLElement, t: string): boolean => (window as any).cgDosToques(b, t);
+
+  // ---------- Navegación: secciones y vistas ----------
+  // Cada vista tiene su botón .tab[data-ir] (dentro del segmentado de su
+  // sección, o escondido si la sección tiene una sola). Pacientes, Alumnas y
+  // CursosEditor observan el aria-current de ese botón para cargar perezoso:
+  // no cambiar ese contrato. La vista va en la URL (#seguimiento) para que
+  // ande el botón Atrás y los links internos; sin hash se entra en Hoy.
+  (() => {
+    const tabs = [...document.querySelectorAll<HTMLButtonElement>('.tab[data-ir]')];
     const cards = document.querySelectorAll<HTMLElement>('.card[data-tab]');
     if (!tabs.length || !cards.length) return;
-    const CLAVE = 'cg_admin_tab';
+    const secDe = (vista: string) => tabs.find((t) => t.dataset.ir === vista)?.dataset.sec ?? '';
+    const existe = (vista: string) => tabs.some((t) => t.dataset.ir === vista);
+    const ULT = 'cg_admin_vista_';
+    const titulos: Record<string, string> = {};
+    document.querySelectorAll<HTMLElement>('[data-sec-cab]').forEach((c) => {
+      titulos[c.dataset.secCab!] = c.querySelector('.psec__t')?.textContent ?? '';
+    });
 
-    const mostrar = (tab: string) => {
-      cards.forEach((c) => c.classList.toggle('is-oculta', c.dataset.tab !== tab));
-      tabs.forEach((t) => t.setAttribute('aria-current', String(t.dataset.ir === tab)));
-      try { localStorage.setItem(CLAVE, tab); } catch { /* modo privado */ }
+    const mostrar = (vista: string, modo: 'push' | 'replace' | 'none' = 'push') => {
+      if (!existe(vista)) vista = 'hoy';
+      const sec = secDe(vista);
+      cards.forEach((c) => c.classList.toggle('is-oculta', c.dataset.tab !== vista));
+      tabs.forEach((t) => t.setAttribute('aria-current', String(t.dataset.ir === vista)));
+      document.querySelectorAll<HTMLElement>('[data-sec-cab]').forEach((c) => { c.hidden = c.dataset.secCab !== sec; });
+      document.querySelectorAll<HTMLElement>('.pnav__it[data-sec], .ptab__it[data-sec], .ptop__aj[data-sec]').forEach((b) => {
+        if (b.dataset.sec === sec) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      });
+      const tt = document.getElementById('ptop-titulo');
+      if (tt) tt.textContent = titulos[sec] || 'Panel de Ceci';
+      try { localStorage.setItem(ULT + sec, vista); } catch { /* modo privado */ }
+      const hash = '#' + vista;
+      if (modo === 'push' && location.hash !== hash) history.pushState(null, '', hash);
+      else if (modo === 'replace') history.replaceState(null, '', hash);
+      if (modo !== 'none') window.scrollTo(0, 0);
     };
+    (window as any).cgIrA = (vista: string) => mostrar(vista);
 
     tabs.forEach((t) => t.addEventListener('click', () => mostrar(t.dataset.ir!)));
+    // Ir a una sección: vuelve a la última vista que usó en ella.
+    document.querySelectorAll<HTMLElement>('[data-sec]:not(.tab)').forEach((b) => {
+      b.addEventListener('click', () => {
+        const sec = b.dataset.sec!;
+        let vista = tabs.find((t) => t.dataset.sec === sec)?.dataset.ir ?? 'hoy';
+        try {
+          const u = localStorage.getItem(ULT + sec);
+          if (u && secDe(u) === sec) vista = u;
+        } catch { /* modo privado */ }
+        mostrar(vista);
+      });
+    });
+    // Links internos: <button data-ir-vista="seguimiento">.
+    document.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ir-vista]');
+      if (b) mostrar(b.dataset.irVista!);
+    });
+    window.addEventListener('popstate', () => mostrar(location.hash.slice(1), 'none'));
 
-    let inicial = 'agenda';
-    try {
-      const guardada = localStorage.getItem(CLAVE);
-      if (guardada && [...tabs].some((t) => t.dataset.ir === guardada)) inicial = guardada;
-    } catch { /* modo privado */ }
-    mostrar(inicial);
+    mostrar(location.hash.slice(1) || 'hoy', 'replace');
+  })();
+
+  // ---------- Contadores de la navegación ----------
+  // "confirmar" = reservas por confirmar; "hoy" = eso + recordatorios de
+  // mañana que faltan mandar.
+  (() => {
+    const cuentas: Record<string, number> = { confirmar: 0, recordar: 0 };
+    const pintar = (clave: string, n: number) => {
+      document.querySelectorAll<HTMLElement>(`[data-cuenta="${clave}"]`).forEach((c) => {
+        c.textContent = String(n);
+        c.hidden = !n;
+      });
+    };
+    (window as any).cgCuenta = (clave: string, n: number) => {
+      cuentas[clave] = n;
+      pintar('confirmar', cuentas.confirmar);
+      pintar('hoy', cuentas.confirmar + cuentas.recordar);
+    };
   })();
 
   // ---------- Precios ----------
@@ -723,10 +963,10 @@ if (authed) {
     if (res.ok) location.reload();
     else { const d = await res.json().catch(() => ({})); if (err) { err.textContent = d.error || 'No se pudo entrar.'; err.hidden = false; } }
   });
-  document.getElementById('logout')?.addEventListener('click', async () => {
+  document.querySelectorAll('#logout, [data-logout]').forEach((b) => b.addEventListener('click', async () => {
     await fetch('/api/admin/login', { method: 'DELETE' });
-    location.reload();
-  });
+    location.href = '/admin';
+  }));
 
   const panel = document.getElementById('dia-panel');
   if (panel) {
@@ -771,7 +1011,7 @@ if (authed) {
     function sesionExpirada(res: Response): boolean {
       if (res.status !== 401) return false;
       setMsg('Tu sesión expiró. Recargá la página e ingresá de nuevo.', 'dirty');
-      if (confirm('Tu sesión expiró. ¿Recargar para ingresar de nuevo?')) location.reload();
+      avisoError('Tu sesión expiró. Recargá la página para entrar de nuevo.');
       return true;
     }
 
@@ -901,7 +1141,7 @@ if (authed) {
           t.appendChild(n);
           if (res.modalidad === 'manual') {
             const lib = document.createElement('button'); lib.className = 'turno__lib'; lib.textContent = 'Liberar';
-            lib.addEventListener('click', () => liberar(hora));
+            lib.addEventListener('click', () => liberar(hora, lib));
             t.appendChild(lib);
           }
           // Solo los confirmados se mueven (los de pago pendiente todavía no son un turno firme).
@@ -920,7 +1160,7 @@ if (authed) {
             const abrirMover = box.querySelector('button') as HTMLButtonElement;
             abrirMover.hidden = true; // el botón "Mover" de la fila hace de disparador
             mov.addEventListener('click', () => {
-              if (sucio && !confirm('Tenés cambios sin guardar en la agenda y se van a perder al mover el turno. ¿Seguir?')) return;
+              if (sucio && !dosToques(mov, 'Tocá de nuevo: se pierden los cambios sin guardar')) return;
               t.classList.toggle('turno--abierto');
               abrirMover.click();
             });
@@ -945,7 +1185,8 @@ if (authed) {
       cerrar.textContent = 'Cerrar este día';
       cerrar.addEventListener('click', () => {
         const conRes = horas.some((hh) => reservasMap.has(`${sel} ${hh}`));
-        if (conRes && !confirm('Este día tiene reservas. Si lo cerrás, las reservas siguen pero no se ofrecen más turnos nuevos. ¿Seguir?')) return;
+        // Las reservas siguen; solo deja de ofrecer turnos nuevos ese día.
+        if (conRes && !dosToques(cerrar, 'Tiene reservas: tocá de nuevo para cerrarlo')) return;
         dias.delete(sel!); marcarSucio(); renderCal(); renderDia();
       });
       acc.appendChild(cerrar);
@@ -978,13 +1219,13 @@ if (authed) {
       if (sesionExpirada(res)) return;
       const d = await res.json().catch(() => ({}));
       if (res.ok) { reservasMap.set(`${sel} ${hora}`, { nombre: nombre.trim(), modalidad: 'manual' }); renderCal(); renderDia(); }
-      else alert(d.error || 'No se pudo marcar el turno.');
+      else avisoError(d.error || 'No se pudo marcar el turno.');
     }
-    async function liberar(hora: string) {
-      if (!confirm('¿Liberar este turno? Vuelve a quedar disponible para reservar.')) return;
+    async function liberar(hora: string, btn: HTMLElement) {
+      if (!dosToques(btn, 'Tocá de nuevo para liberarlo')) return;
       const res = await fetch(`/api/admin/reserva-manual?sede=${sede}&fecha=${sel}&hora=${hora}`, { method: 'DELETE' });
       if (res.ok) { reservasMap.delete(`${sel} ${hora}`); renderCal(); renderDia(); }
-      else alert('No se pudo liberar el turno.');
+      else avisoError('No se pudo liberar el turno.');
     }
 
     // ---------- Atajo repetir (toggle: si ya está aplicado, lo quita) ----------
@@ -1040,7 +1281,7 @@ if (authed) {
     document.querySelectorAll<HTMLButtonElement>('.sede-tab').forEach((tab) => {
       durSede[tab.dataset.sede!] = Number(tab.dataset.dur);
       tab.addEventListener('click', async () => {
-        if (sucio && !confirm('Tenés cambios sin guardar en esta sede. ¿Cambiar igual y perderlos?')) return;
+        if (sucio && !dosToques(tab, 'Tocá de nuevo: se pierden los cambios')) return;
         document.querySelectorAll('.sede-tab').forEach((t) => t.classList.remove('is-active'));
         tab.classList.add('is-active');
         await cargarSede(tab.dataset.sede!);
@@ -1206,9 +1447,17 @@ if (authed) {
   })();
 
   // ---------- Reservas a confirmar (web sin pago, esperan validación de Ceci) ----------
-  (async function cargarPorConfirmar() {
-    const cont = document.getElementById('por-confirmar');
-    if (!cont) return;
+  // Se monta dos veces: en Cobros → Por confirmar y en Hoy. Lo que se confirma
+  // o rechaza en una avisa a la otra (evento cg:por-confirmar) para que se relea.
+  const VACIO_PC = '<div class="vacio"><strong>Nada para confirmar</strong>Cuando alguien reserve por la web sin pagar, o compre por transferencia, aparece acá con el tiempo que le queda.</div>';
+  function montarPorConfirmar(contEl: HTMLElement | null) {
+    if (!contEl) return;
+    const cont: HTMLElement = contEl;
+    const avisarCambio = () => {
+      const n = cont.querySelectorAll('.pc-item:not(.pc-item--ok)').length;
+      (window as any).cgCuenta?.('confirmar', n);
+      document.dispatchEvent(new CustomEvent('cg:por-confirmar', { detail: cont }));
+    };
     const CLS: Record<string, string> = { Montevideo: 'mv', 'San José': 'sj', Online: 'on' };
 
     const fmtHold = (expira: string | null) => {
@@ -1226,7 +1475,7 @@ if (authed) {
       return hora ? `${t} · ${hora} h` : t;
     };
     const vaciarSiCorresponde = () => {
-      if (!cont.querySelector('.pc-item')) cont.innerHTML = '<p class="ag-vacia">No hay reservas a confirmar por ahora.</p>';
+      if (!cont.querySelector('.pc-item')) cont.innerHTML = VACIO_PC;
     };
     /** Teléfono uruguayo → link de WhatsApp (098… y 59898… llegan al mismo lado). */
     const waHref = (tel: string, msg: string) =>
@@ -1317,24 +1566,25 @@ if (authed) {
             method: 'POST', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ id: r.id, monto_cobrado: monto.value === '' ? null : Number(monto.value), pagado: pago.checked }),
           });
-          if (res.status === 401) { alert('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return; }
+          if (res.status === 401) { avisoError('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return; }
           const d = await res.json().catch(() => ({}));
-          if (res.ok && d.ok) { mostrarConfirmada(el, { ...r, ...(d.reserva || {}), waEnviado: !!d.waEnviado }); }
-          else { conf.disabled = false; rech.disabled = false; conf.textContent = 'Confirmar'; alert(d.error || 'No se pudo confirmar.'); }
-        } catch { conf.disabled = false; rech.disabled = false; conf.textContent = 'Confirmar'; alert('Sin conexión: probá de nuevo.'); }
+          if (res.ok && d.ok) { mostrarConfirmada(el, { ...r, ...(d.reserva || {}), waEnviado: !!d.waEnviado }); avisarCambio(); (window as any).cgAviso(`${r.nombre}: confirmada`); }
+          else { conf.disabled = false; rech.disabled = false; conf.textContent = 'Confirmar'; avisoError(d.error || 'No se pudo confirmar.'); }
+        } catch { conf.disabled = false; rech.disabled = false; conf.textContent = 'Confirmar'; avisoError('Sin conexión: probá de nuevo.'); }
       });
       rech.addEventListener('click', async () => {
-        if (!confirm('¿Rechazar esta reserva? Se libera el cupo para que lo tome otra persona.')) return;
+        // Rechazar libera el cupo para que lo tome otra persona.
+        if (!dosToques(rech, 'Tocá de nuevo para rechazar')) return;
         conf.disabled = true; rech.disabled = true;
         try {
           const res = await fetch('/api/admin/reserva-rechazar', {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: r.id }),
           });
-          if (res.status === 401) { alert('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return; }
+          if (res.status === 401) { avisoError('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return; }
           const d = await res.json().catch(() => ({}));
-          if (res.ok && d.ok) { el.remove(); vaciarSiCorresponde(); }
-          else { conf.disabled = false; rech.disabled = false; alert(d.error || 'No se pudo rechazar.'); }
-        } catch { conf.disabled = false; rech.disabled = false; alert('Sin conexión: probá de nuevo.'); }
+          if (res.ok && d.ok) { el.remove(); vaciarSiCorresponde(); avisarCambio(); (window as any).cgAviso('Reserva rechazada: el cupo quedó libre'); }
+          else { conf.disabled = false; rech.disabled = false; avisoError(d.error || 'No se pudo rechazar.'); }
+        } catch { conf.disabled = false; rech.disabled = false; avisoError('Sin conexión: probá de nuevo.'); }
       });
 
       ctr.appendChild(montoWrap); ctr.appendChild(pagoWrap); ctr.appendChild(conf); ctr.appendChild(rech);
@@ -1344,16 +1594,160 @@ if (authed) {
       return el;
     }
 
+    async function cargar() {
+      try {
+        const res = await fetch('/api/admin/por-confirmar');
+        if (res.status === 401) { cont.innerHTML = '<p class="ag-vacia">Ingresá de nuevo para ver esto.</p>'; return; }
+        const d = await res.json();
+        if (!d.ok) { cont.innerHTML = '<p class="ag-vacia">No se pudo cargar.</p>'; return; }
+        // La que vence primero, arriba (las que no vencen, al final).
+        const rs = [...(d.reservas || [])].sort((a: any, b: any) =>
+          (a.expira_at ? Date.parse(a.expira_at) : Infinity) - (b.expira_at ? Date.parse(b.expira_at) : Infinity));
+        (window as any).cgCuenta?.('confirmar', rs.length);
+        if (!rs.length) { cont.innerHTML = VACIO_PC; return; }
+        cont.innerHTML = '';
+        for (const r of rs) cont.appendChild(item(r));
+      } catch { cont.innerHTML = '<p class="ag-vacia">No se pudo cargar.</p>'; }
+    }
+    document.addEventListener('cg:por-confirmar', (e) => { if ((e as CustomEvent).detail !== cont) cargar(); });
+    cargar();
+  }
+  montarPorConfirmar(document.getElementById('por-confirmar'));
+  montarPorConfirmar(document.getElementById('hoy-confirmar'));
+
+  // ---------- Hoy: lo pendiente del día (solo lectura de endpoints existentes) ----------
+  (async function pintarHoy() {
+    const elT = document.getElementById('hoy-turnos');
+    const elM = document.getElementById('hoy-manana');
+    const elX = document.getElementById('hoy-tambien');
+    if (!elT || !elM || !elX) return;
+    const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    const plata = (n: number) => '$ ' + n.toLocaleString('es-UY');
+    const DOT: Record<string, string> = { Montevideo: 'mv', 'San José': 'sj' };
+    const ahoraUY = Date.now() - 3 * 3600 * 1000;
+    const hoyISO = new Date(ahoraUY).toISOString().slice(0, 10);
+    const mananaISO = new Date(ahoraUY + 86400000).toISOString().slice(0, 10);
+    const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const chip = (r: any) => {
+      if (!r.senaPagada) return '<span class="chip chip--bad">Sin seña</span>';
+      if (r.saldo > 0) return `<span class="chip chip--warn">Debe ${esc(plata(r.saldo))}</span>`;
+      if (r.saldo === 0) return '<span class="chip chip--ok">Pagado</span>';
+      return '<span class="chip chip--ok">Señado</span>';
+    };
+    const fila = (r: any, fin: string, boton = true) => {
+      const cuerpo = `<span class="fila__hora">${esc(r.hora || '—')}</span>
+        <span class="fila__cuerpo"><span class="fila__nom">${esc(r.nombre)}</span><span class="fila__sub">${esc(r.modalidad)}${r.sede ? ' · ' + esc(r.sede) : ' · Online'}</span></span>
+        <span class="fila__fin"><i class="dot dot--${DOT[r.sede] || 'on'}" aria-hidden="true"></i>${fin}${boton ? CHEV : ''}</span>`;
+      return boton
+        ? `<button type="button" class="fila" data-turno="${esc(r.id)}" data-fecha="${esc(r.fecha)}">${cuerpo}</button>`
+        : `<div class="fila" data-turno-fila="${esc(r.id)}">${cuerpo}</div>`;
+    };
+    // Tocar un turno lo abre en Agenda → Turnos (misma hoja que siempre).
+    document.querySelector('.card[data-tab="hoy"]')?.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-turno]');
+      if (b) (window as any).cgAbrirTurno?.(b.dataset.turno, b.dataset.fecha);
+    });
+
+    let turnos: any[] = [];
+    let turnosOk = false;
     try {
-      const res = await fetch('/api/admin/por-confirmar');
-      if (res.status === 401) { cont.innerHTML = '<p class="ag-vacia">Ingresá de nuevo para ver esto.</p>'; return; }
-      const d = await res.json();
-      if (!d.ok) { cont.innerHTML = '<p class="ag-vacia">No se pudo cargar.</p>'; return; }
-      const rs = d.reservas || [];
-      if (!rs.length) { cont.innerHTML = '<p class="ag-vacia">No hay reservas a confirmar por ahora.</p>'; return; }
-      cont.innerHTML = '';
-      for (const r of rs) cont.appendChild(item(r));
-    } catch { cont.innerHTML = '<p class="ag-vacia">No se pudo cargar.</p>'; }
+      const res = await fetch('/api/admin/gestion?dias=30');
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) throw new Error();
+      turnos = d.reservas || [];
+      turnosOk = true;
+    } catch {
+      elT.innerHTML = elM.innerHTML = '<p class="ag-vacia">No se pudieron cargar los turnos.</p>';
+    }
+
+    // Hoy en el consultorio
+    const deHoy = turnos.filter((r) => r.fecha === hoyISO);
+    if (turnos.length || !elT.querySelector('.ag-vacia')) {
+      elT.innerHTML = deHoy.length
+        ? '<div class="lista">' + deHoy.map((r) => fila(r, chip(r))).join('') + '</div>'
+        : '<div class="vacio"><strong>Hoy no tenés turnos confirmados</strong>Los que se confirmen para hoy aparecen acá, con lo que falta cobrar.</div>';
+    }
+
+    // Mañana: recordatorios
+    const deManana = turnos.filter((r) => r.fecha === mananaISO);
+    const pintarManana = () => {
+      const falta = deManana.filter((r) => !r.recordatorioAt && r.telefono && r.telefono !== '—').length;
+      (window as any).cgCuenta?.('recordar', falta);
+      elM.innerHTML = deManana.length
+        ? '<div class="lista">' + deManana.map((r) => fila(r,
+            r.recordatorioAt ? '<span class="chip chip--ok">Recordada</span>'
+              : r.telefono && r.telefono !== '—' ? `<button type="button" class="btn btn--ghost btn--sm" data-preparar="${esc(r.id)}">Preparar WhatsApp</button>`
+              : '<span class="chip chip--info">Sin WhatsApp</span>', false)).join('') + '</div>'
+        : '<div class="vacio"><strong>Mañana no hay turnos</strong>Cuando haya, acá ves a quién falta recordarle.</div>';
+    };
+    if (turnos.length || !elM.querySelector('.ag-vacia')) pintarManana();
+    elM.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-preparar]');
+      if (!b) return;
+      const r = deManana.find((x) => x.id === b.dataset.preparar);
+      if (!r) return;
+      b.disabled = true; b.textContent = 'Preparando…';
+      try {
+        const res = await fetch('/api/admin/mensaje', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: r.id, plantilla: 'recordatorio' }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok || !d.wa) throw new Error(d.error || 'No se pudo armar el mensaje.');
+        // Un link real (no window.open después de esperar: el navegador lo bloquea).
+        const a = document.createElement('a');
+        a.className = 'btn btn--primary btn--sm'; a.href = d.wa; a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = 'Abrir WhatsApp';
+        a.addEventListener('click', async () => {
+          // Mandarlo por WhatsApp la marca como recordada (el cron ya no le manda el mail).
+          try {
+            const g = await fetch('/api/admin/gestion', {
+              method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ id: r.id, recordado: true }),
+            });
+            if (g.ok) { r.recordatorioAt = new Date().toISOString(); pintarManana(); (window as any).cgAviso(`${r.nombre} quedó como recordada`); }
+          } catch { /* se puede marcar a mano en Turnos */ }
+        });
+        b.replaceWith(a);
+      } catch (err) {
+        b.disabled = false; b.textContent = 'Preparar WhatsApp';
+        avisoError((err as Error).message || 'Sin conexión: probá de nuevo.');
+      }
+    });
+
+    // También: saldos, temas nuevos y pacientes a quienes les toca volver.
+    const items: string[] = [];
+    const conSaldo = turnos.filter((r) => r.senaPagada > 0 && r.saldo > 0);
+    const sinSena = turnos.filter((r) => !r.senaPagada);
+    if (conSaldo.length) {
+      const total = conSaldo.reduce((a, r) => a + r.saldo, 0);
+      items.push(`<div class="mini"><span class="mini__t">Saldos por cobrar: ${conSaldo.length} ${conSaldo.length === 1 ? 'turno' : 'turnos'}</span><span class="mini__s">Señados que todavía deben el resto: ${esc(plata(total))} en los próximos 30 días.</span><span><button type="button" class="enlace" data-filtro-cobro="parcial">Ver en Turnos</button></span></div>`);
+    }
+    if (sinSena.length) {
+      items.push(`<div class="mini"><span class="mini__t">${sinSena.length} ${sinSena.length === 1 ? 'turno confirmado sin seña' : 'turnos confirmados sin seña'}</span><span class="mini__s">En los próximos 30 días. Si ya te pagaron, anotalo en el turno.</span><span><button type="button" class="enlace" data-filtro-cobro="sin">Ver en Turnos</button></span></div>`);
+    }
+    const [temasR, pacR] = await Promise.allSettled([
+      fetch('/api/admin/temas').then((r) => r.json()),
+      fetch('/api/admin/pacientes').then((r) => r.json()),
+    ]);
+    if (temasR.status === 'fulfilled' && temasR.value?.ok) {
+      const hace8 = Date.now() - 8 * 86400000;
+      const nuevos = (temasR.value.temas || []).filter((t: any) => t.origen === 'research' && t.estado === 'idea' && Date.parse(t.created_at) > hace8);
+      if (nuevos.length) items.push(`<div class="mini"><span class="mini__t">${nuevos.length} ${nuevos.length === 1 ? 'tema nuevo' : 'temas nuevos'} para escribir</span><span class="mini__s">Del research de esta semana, con sus fuentes.</span><span><button type="button" class="enlace" data-ir-vista="novedades">Ver temas</button></span></div>`);
+    }
+    if (pacR.status === 'fulfilled' && pacR.value?.ok) {
+      const listos = (pacR.value.pacientes || []).filter((p: any) => p.estado?.tipo === 'listo');
+      if (listos.length) items.push(`<div class="mini"><span class="mini__t">${listos.length} ${listos.length === 1 ? 'paciente a quien le toca' : 'pacientes a quienes les toca'} volver</span><span class="mini__s">${esc(listos.slice(0, 3).map((p: any) => p.nombre).join(', '))}${listos.length > 3 ? '…' : ''}</span><span><button type="button" class="enlace" data-ir-vista="pacientes">Ver en Pacientes</button></span></div>`);
+    }
+    const todoCargo = turnosOk && temasR.status === 'fulfilled' && temasR.value?.ok && pacR.status === 'fulfilled' && pacR.value?.ok;
+    elX.innerHTML = items.length ? items.join('')
+      : todoCargo ? '<div class="vacio"><strong>Todo al día</strong>Sin saldos pendientes, temas nuevos ni pacientes para llamar.</div>'
+      : '<p class="ag-vacia">No se pudo cargar todo. Probá recargar la página.</p>';
+    elX.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-filtro-cobro]');
+      if (!b) return;
+      (window as any).cgFiltrarCobro?.(b.dataset.filtroCobro);
+    });
   })();
 
   // ---------- Mover un turno (lo usan Agenda y Seguimiento) ----------
@@ -1465,7 +1859,7 @@ if (authed) {
             libre: otro.i.checked, cerrarAnterior: cerrar.i.checked, avisar: avisar.i.checked,
           }),
         });
-        if (res.status === 401) { alert('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return; }
+        if (res.status === 401) { avisoError('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return; }
         const d = await res.json().catch(() => ({}));
         if (!res.ok || !d.ok) {
           estadoTxt.textContent = d.error || 'No se pudo mover.';
@@ -1526,11 +1920,11 @@ if (authed) {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ id, ...campos }),
         });
-        if (res.status === 401) { alert('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return false; }
+        if (res.status === 401) { avisoError('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return false; }
         const d = await res.json().catch(() => ({}));
-        if (!res.ok || !d.ok) { alert(d.error || 'No se pudo guardar.'); return false; }
+        if (!res.ok || !d.ok) { avisoError(d.error || 'No se pudo guardar.'); return false; }
         return true;
-      } catch { alert('Sin conexión: no se pudo guardar.'); return false; }
+      } catch { avisoError('Sin conexión: no se pudo guardar.'); return false; }
     }
 
     /** Campo que guarda al salir, y marca el borde en rojo si el guardado falló. */
@@ -1663,13 +2057,13 @@ if (authed) {
             method: 'POST', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ id: r.id, plantilla: sel.value }),
           });
-          if (res.status === 401) { alert('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return; }
+          if (res.status === 401) { avisoError('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return; }
           const d = await res.json().catch(() => ({}));
-          if (!res.ok || !d.ok) { alert(d.error || 'No se pudo generar.'); return; }
+          if (!res.ok || !d.ok) { avisoError(d.error || 'No se pudo generar.'); return; }
           ta.value = d.texto;
           caja.hidden = false;
           if (d.wa) { waBtn.href = d.wa; waBtn.hidden = false; } else { waBtn.hidden = true; }
-        } catch { alert('Sin conexión: probá de nuevo.'); }
+        } catch { avisoError('Sin conexión: probá de nuevo.'); }
         finally { gen.disabled = false; gen.textContent = 'Generar mensaje'; }
       });
       copiar.addEventListener('click', async () => {
@@ -1700,7 +2094,23 @@ if (authed) {
         if (wa) { waBtn.href = wa; waBtn.hidden = false; } else { waBtn.hidden = true; }
         pintarRec();
       });
-      cuerpo.append(servicio, datosG, cobro, mover, msg);
+      // Hoja del turno: en el celular ocupa la pantalla (ver .gs-hoja en CSS),
+      // con su cabecera y "Volver"; en escritorio se despliega en la lista.
+      const hojaCab = document.createElement('div'); hojaCab.className = 'gs-hoja__cab';
+      const volver = document.createElement('button'); volver.type = 'button'; volver.className = 'gs-hoja__volver';
+      volver.setAttribute('aria-label', 'Volver a la lista'); volver.textContent = '‹';
+      volver.addEventListener('click', () => { wrap.open = false; });
+      const hojaTit = document.createElement('div'); hojaTit.className = 'gs-hoja__tit';
+      const pintarCab = () => {
+        hojaTit.innerHTML = '';
+        const n = document.createElement('strong'); n.textContent = r.nombre;
+        const f = document.createElement('span'); f.textContent = fechaCorta(r.fecha) + (r.hora ? ' · ' + r.hora : '') + ' · ' + (r.sede || 'Online');
+        hojaTit.append(n, f);
+      };
+      wrap.addEventListener('toggle', () => { if (wrap.open) pintarCab(); });
+      hojaCab.append(volver, hojaTit);
+      const titulo = (t: string) => { const h = document.createElement('p'); h.className = 'gs-sec'; h.textContent = t; return h; };
+      cuerpo.append(hojaCab, servicio, titulo('Cobro'), cobro, titulo('Mensaje de WhatsApp'), msg, titulo('Mover el turno'), mover, titulo('Datos de contacto'), datosG);
       wrap.append(sum, cuerpo);
       pintar();
       return wrap;
@@ -1773,8 +2183,7 @@ if (authed) {
       ok.addEventListener('click', async () => {
         if (!fecha.value) return;
         const largo = new Date(fecha.value + 'T12:00:00Z').toLocaleDateString('es-UY', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-        // confirm() del navegador: el panel es una página normal, no un artifact.
-        if (!confirm(`¿Mover ${delDia.length === 1 ? 'el turno' : `los ${delDia.length} turnos`} al ${largo}, con los mismos horarios?`)) return;
+        if (!dosToques(ok, `Tocá de nuevo: pasar al ${largo}`)) return;
         ok.disabled = true; ok.textContent = 'Moviendo…'; res.innerHTML = '';
         try {
           const r = await fetch('/api/admin/mover-dia', {
@@ -1784,7 +2193,7 @@ if (authed) {
               sede: sede === 'Montevideo' ? 'montevideo' : sede === 'San José' ? 'san-jose' : sede === 'Online' ? 'online' : '',
             }),
           });
-          if (r.status === 401) { alert('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return; }
+          if (r.status === 401) { avisoError('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); return; }
           const d = await r.json().catch(() => ({}));
           if (!r.ok || !d.ok) { res.textContent = d.error || 'No se pudo mover el día.'; return; }
           pintarResultado(res, d);
@@ -1872,6 +2281,21 @@ if (authed) {
      * Desde la Agenda: abre la ficha de un turno en Seguimiento. Amplía el
      * período si hace falta, filtra ese día y despliega la ficha.
      */
+    /** Desde Hoy: Turnos filtrado por estado de cobro ('sin' | 'parcial'). */
+    (window as any).cgFiltrarCobro = async (estado: string) => {
+      if (dias < 30) {
+        dias = 30;
+        if (el('gs-dias')) el('gs-dias').value = '30';
+        await cargar();
+      }
+      if (el('gs-dia')) el('gs-dia').value = '';
+      if (el('gs-sede')) el('gs-sede').value = '';
+      if (el('gs-buscar')) el('gs-buscar').value = '';
+      if (el('gs-estado')) el('gs-estado').value = estado;
+      render(); pintarMoverDia();
+      (window as any).cgIrA?.('seguimiento');
+    };
+
     (window as any).cgAbrirTurno = async (id: string, fecha: string) => {
       const hasta = Math.ceil((Date.parse(fecha + 'T12:00:00Z') - Date.now()) / 86400000) + 1;
       const periodo = [7, 15, 30, 60, 90].find((n) => n >= hasta) ?? 90;
@@ -1897,15 +2321,15 @@ if (authed) {
   // ---------- Borrar reserva (tabla) ----------
   document.querySelectorAll('.del').forEach((b) => {
     b.addEventListener('click', async () => {
-      if (!confirm('¿Borrar esta reserva? Se libera el cupo y se quita del calendario.')) return;
+      if (!dosToques(b as HTMLElement, 'Tocá de nuevo para borrar')) return;
       const btn = b as HTMLButtonElement;
       const orig = btn.textContent;
       btn.disabled = true; btn.textContent = 'Borrando…';
       try {
         const res = await fetch(`/api/admin/reserva?id=${btn.dataset.id}`, { method: 'DELETE' });
         if (res.ok) { btn.closest('tr')?.remove(); return; }
-        alert('No se pudo borrar. Probá de nuevo.');
-      } catch { alert('Sin conexión: no se pudo borrar.'); }
+        avisoError('No se pudo borrar. Probá de nuevo.');
+      } catch { avisoError('Sin conexión: no se pudo borrar.'); }
       btn.disabled = false; btn.textContent = orig;
     });
   });
@@ -1929,14 +2353,14 @@ if (authed) {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ id: btn.dataset.id, pagado: nuevo, monto_cobrado: monto }),
         });
-        if (res.status === 401) { alert('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); btn.disabled = false; btn.textContent = orig; return; }
+        if (res.status === 401) { avisoError('Tu sesión expiró. Recargá la página e ingresá de nuevo.'); btn.disabled = false; btn.textContent = orig; return; }
         const d = await res.json().catch(() => ({}));
         if (res.ok && d.ok) {
           btn.dataset.pagado = nuevo ? '1' : '0';
           btn.dataset.monto = monto != null ? String(monto) : '';
           btn.textContent = (nuevo ? '✓ cobrado' : 'pendiente') + (monto != null ? ' $' + monto : '');
-        } else { btn.textContent = orig; alert(d.error || 'No se pudo actualizar el cobro.'); }
-      } catch { btn.textContent = orig; alert('Sin conexión: probá de nuevo.'); }
+        } else { btn.textContent = orig; avisoError(d.error || 'No se pudo actualizar el cobro.'); }
+      } catch { btn.textContent = orig; avisoError('Sin conexión: probá de nuevo.'); }
       btn.disabled = false;
     });
   });
@@ -2072,7 +2496,7 @@ if (authed) {
         pintar();
         if (temaId) window.dispatchEvent(new CustomEvent('tm:guardada', { detail: { id: temaId, slug: e.slug, publicado: e.publicado } }));
         cerrar();
-        alert(e.publicado
+        (window as any).cgAviso(e.publicado
           ? 'Guardado. En 1 o 2 minutos se ve en la web.'
           : 'Guardado como borrador. No aparece en la web hasta que la publiques.');
       } catch (err) {
@@ -2088,7 +2512,7 @@ if (authed) {
       if (!btn || !e) return;
       if (btn.dataset.acc === 'editar') { abrir(e); return; }
       const nuevo = !e.publicado;
-      if (!nuevo && !confirm(`¿Despublicar "${e.titulo}"? Deja de verse en la web (queda guardada como borrador).`)) return;
+      if (!nuevo && !dosToques(btn, 'Tocá de nuevo para despublicar')) return;
       const orig = btn.textContent;
       btn.disabled = true; btn.textContent = '…';
       try {
@@ -2096,7 +2520,7 @@ if (authed) {
         Object.assign(e, d.entrada);
         pintar();
       } catch (err) {
-        alert((err as Error).message);
+        avisoError((err as Error).message);
         btn.disabled = false; btn.textContent = orig;
       }
     });
@@ -2299,7 +2723,7 @@ if (authed) {
         const d = await res.json().catch(() => ({}));
         if (!res.ok || !d.ok) throw new Error(d.error || 'No se pudo eliminar.');
         filas = filas.filter((f) => f.id !== id); pintar();
-      } catch (err) { alert((err as Error).message); pintar(); }
+      } catch (err) { avisoError((err as Error).message); pintar(); }
     });
   })();
 
@@ -2514,7 +2938,7 @@ if (authed) {
       if (!btn) return;
       btn.disabled = true; btn.textContent = 'Enviando…';
       try { avisarResultado(await api({ accion: 'continuar', envioId: btn.dataset.continuar })); }
-      catch (err) { alert((err as Error).message); btn.disabled = false; btn.textContent = 'Continuar envío'; }
+      catch (err) { avisoError((err as Error).message); btn.disabled = false; btn.textContent = 'Continuar envío'; }
     });
 
     async function cargar() {
@@ -2584,27 +3008,11 @@ if (authed) {
     .pr-msg { flex-basis: 100%; }
   }
 
-  .tabs {
-    display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.3rem; margin-bottom: 1.8rem;
-    background: var(--cream-deep); border-radius: var(--radius);
-  }
-  .tab {
-    font: inherit; font-weight: 600; font-size: 0.92rem; padding: 0.6rem 1.3rem;
-    border: 0; border-radius: 10px; background: none; color: var(--ink-soft); cursor: pointer;
-    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
-  }
-  .tab:hover { color: var(--ink); }
-  .tab[aria-current='true'] {
-    background: var(--white); color: var(--sage-deep); box-shadow: 0 1px 3px rgba(42, 48, 43, 0.08);
-  }
-  .tab:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
   /* Sin JS no hay pestañas: se ve todo, que es mejor que no ver nada. */
   /* Global: la pestaña Pacientes vive en su propio componente y un estilo scoped
      de esta página no la alcanza (quedaba visible en todas las pestañas). */
   :global(.card[data-tab].is-oculta) { display: none; }
 
-  .panel__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
-  .panel__head h1 { font-size: clamp(1.6rem, 3vw, 2rem); }
   .muted { color: var(--ink-soft); font-size: 0.9rem; margin: 0.3rem 0 0; line-height: 1.6; }
   .card { margin-bottom: 2rem; }
   .card h2 { font-size: 1.4rem; margin-bottom: 0.2rem; }
@@ -2746,6 +3154,199 @@ if (authed) {
      un <style> scoped de Astro NO alcanza a los elementos que crea el script,
      así que estas reglas van globales (solo se cargan en /admin). -->
 <style is:global>
+  /* ================= Panel: estructura y navegación (dic-2026) ================= */
+  main.admin.admin--panel { padding-block: 0; background: var(--cream); }
+  .panel { display: flex; align-items: flex-start; min-height: 100vh; --panel-ok-bg: #e5ece2; --panel-ok: #3b4a39; --panel-warn-bg: #f7e7dc; --panel-warn: #7f4a2f; --panel-bad-bg: #f1e4e1; --panel-bad: #803a2c; --panel-info-bg: #ecebe6; --panel-info: #444b46; }
+  .pnav {
+    position: sticky; top: 0; height: 100vh; width: 232px; flex: none;
+    display: flex; flex-direction: column; gap: 0.2rem; padding: 1.4rem 0.85rem;
+    background: var(--cream-deep); border-right: 1px solid var(--sand);
+  }
+  .pnav__marca { font-family: var(--font-serif); font-size: 1.25rem; font-weight: 500; color: var(--ink); padding: 0.2rem 0.75rem 1.1rem; }
+  .pnav__it {
+    display: flex; align-items: center; gap: 0.7rem; width: 100%; min-height: 44px; padding: 0.6rem 0.75rem;
+    border: 0; border-radius: 10px; background: none; cursor: pointer; text-align: left;
+    font: inherit; font-weight: 600; font-size: 0.93rem; color: var(--ink-soft);
+    transition: background 0.18s ease, color 0.18s ease;
+  }
+  .pnav__it:hover { background: rgba(255, 255, 255, 0.6); color: var(--ink); }
+  .pnav__it[aria-current='page'] { background: var(--white); color: var(--sage-deep); box-shadow: 0 1px 3px rgba(42, 48, 43, 0.08); }
+  .pnav__it svg { width: 20px; height: 20px; flex: none; }
+  .pnav__txt { flex: 1; }
+  .pnav__pie { margin-top: auto; display: flex; flex-direction: column; gap: 0.2rem; padding-top: 0.8rem; border-top: 1px solid var(--sand); }
+  .cnt {
+    min-width: 22px; height: 22px; padding: 0 0.45rem; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--clay-deep); color: #fff; font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
+  }
+  .cnt[hidden] { display: none; }
+  .pcuerpo { flex: 1 1 560px; min-width: 0; padding: 1.8rem clamp(1.25rem, 3vw, 2.5rem) 4rem; }
+  .pcuerpo__in { max-width: 1080px; margin: 0 auto; }
+  .psec { display: flex; flex-direction: column; gap: 0.9rem; margin-bottom: 1.4rem; }
+  .psec[hidden] { display: none; }
+  .psec__t { font-family: var(--font-serif); font-weight: 500; font-size: 1.9rem; line-height: 1.15; }
+  .seg { display: inline-flex; flex-wrap: wrap; gap: 0.2rem; padding: 0.25rem; background: var(--cream-deep); border-radius: 12px; align-self: flex-start; }
+  .seg .tab {
+    font: inherit; font-weight: 600; font-size: 0.9rem; min-height: 40px; padding: 0.45rem 1rem;
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    border: 0; border-radius: 9px; background: none; color: var(--ink-soft); cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+  }
+  .seg .tab:hover { color: var(--ink); }
+  .seg .tab[aria-current='true'] { background: var(--white); color: var(--sage-deep); box-shadow: 0 1px 3px rgba(42, 48, 43, 0.08); }
+  .panel :focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+  .panel .card { border-color: #ebe2d5; }
+  .ptop, .ptab { display: none; }
+
+  /* Botón principal del panel: salvia oscuro (el arcilla con texto blanco da ~3:1). */
+  .panel .btn--primary { background: var(--sage-deep); color: #fff; box-shadow: none; }
+  .panel .btn--primary:hover { background: #435040; }
+  .panel .btn { border-radius: 10px; }
+  .panel .btn.is-armado, .panel .is-armado { background: var(--panel-bad); color: #fff; border-color: var(--panel-bad); }
+  .enlace { background: none; border: 0; padding: 0; font: inherit; font-size: 0.9rem; font-weight: 600; color: var(--sage-deep); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+  /* Estados: un solo vocabulario de color en todo el panel */
+  .chip { display: inline-flex; align-items: center; font-size: 0.78rem; font-weight: 650; padding: 0.18rem 0.6rem; border-radius: 999px; white-space: nowrap; }
+  .chip--ok { background: var(--panel-ok-bg); color: var(--panel-ok); }
+  .chip--warn { background: var(--panel-warn-bg); color: var(--panel-warn); }
+  .chip--bad { background: var(--panel-bad-bg); color: var(--panel-bad); }
+  .chip--info { background: var(--panel-info-bg); color: var(--panel-info); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+  .dot--mv { background: var(--sage); } .dot--sj { background: var(--clay); } .dot--on { background: #7d8792; }
+
+  /* Aviso (reemplaza a alert) */
+  .aviso {
+    position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 60;
+    max-width: min(520px, calc(100% - 2rem)); padding: 0.8rem 1.1rem; border-radius: 12px;
+    background: var(--ink); color: #fff; font-size: 0.92rem; font-weight: 550; line-height: 1.4;
+    box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.45); cursor: pointer;
+    animation: aviso-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .aviso--error { background: var(--panel-bad); }
+  .aviso[hidden] { display: none; }
+  @keyframes aviso-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+  /* Vacíos y carga */
+  .vacio { border: 1px dashed var(--sand); border-radius: 14px; padding: 1.2rem; text-align: center; display: flex; flex-direction: column; gap: 0.3rem; align-items: center; color: var(--ink-soft); font-size: 0.9rem; }
+  .vacio strong { color: var(--ink); font-size: 0.95rem; }
+  .esq { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.3rem 0; }
+  .esq i { display: block; height: 14px; border-radius: 6px; background: var(--cream-deep); animation: esq 1.4s ease-in-out infinite; }
+  .esq i:nth-child(2) { width: 80%; } .esq i:nth-child(3) { width: 55%; }
+  @keyframes esq { 50% { opacity: 0.55; } }
+
+  /* Hoy */
+  .card.hoy { background: none; border: 0; padding: 0; }
+  .hoy__grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1.3rem; align-items: start; }
+  .hoy__col { display: flex; flex-direction: column; gap: 1.3rem; min-width: 0; }
+  .blq { background: var(--white); border: 1px solid #ebe2d5; border-radius: 16px; padding: 1.15rem 1.25rem; display: flex; flex-direction: column; gap: 0.8rem; }
+  .blq__h { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; }
+  .panel .blq__h h2 { font-family: var(--font-sans); font-size: 1.02rem; font-weight: 650; margin: 0; }
+  [data-sec-cab='pacientes'] .psec__t { display: none; }
+  .blq__ayuda { font-size: 0.85rem; color: var(--ink-soft); margin: 0; }
+  .lista { display: flex; flex-direction: column; }
+  .fila { display: flex; align-items: center; gap: 0.8rem; width: 100%; min-height: 56px; padding: 0.6rem 0.25rem; border: 0; border-top: 1px solid #efe7db; background: none; text-align: left; font: inherit; color: inherit; }
+  .fila:first-child { border-top: 0; }
+  button.fila { cursor: pointer; }
+  button.fila:hover { background: #fcfaf7; }
+  .fila__hora { font-weight: 650; font-variant-numeric: tabular-nums; width: 3rem; flex: none; }
+  .fila__cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+  .fila__nom { font-weight: 600; }
+  .fila__sub { font-size: 0.84rem; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fila__fin { display: flex; align-items: center; gap: 0.5rem; flex: none; }
+  .chev { width: 16px; height: 16px; color: var(--ink-soft); }
+  .mini { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.85rem 1rem; border-radius: 12px; background: var(--cream); }
+  .mini__t { font-weight: 650; }
+  .mini__s { font-size: 0.85rem; color: var(--ink-soft); }
+  #hoy-tambien { display: flex; flex-direction: column; gap: 0.7rem; }
+  #hoy-confirmar .pc-item { margin: 0; }
+  #hoy-confirmar { display: flex; flex-direction: column; gap: 0.7rem; }
+
+  /* Qué está prendido */
+  .est { list-style: none; margin: 1rem 0 0; padding: 0; }
+  .est__it { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.85rem 0; border-top: 1px solid #efe7db; }
+  .est__it:first-child { border-top: 0; }
+  .est__it span:first-child { display: flex; flex-direction: column; gap: 0.1rem; }
+  .est__it small { color: var(--ink-soft); font-size: 0.84rem; }
+  .est__it strong { font-size: 0.95rem; font-weight: 650; }
+  .est__pie { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--sand); }
+
+  /* Turno: títulos de sección y cabecera de la hoja (solo celular) */
+  .gs-sec { margin: 0.9rem 0 0.1rem; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.02em; color: var(--ink-soft); }
+  .gs-hoja__cab { display: none; }
+
+  /* Historial: tabla que en el celular se lee como lista */
+  .grid--res .grid__acc { text-align: right; }
+
+  /* ================= Celular ================= */
+  @media (max-width: 760px) {
+    .panel { flex-direction: column; align-items: stretch; }
+    .pnav { display: none; }
+    .ptop {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+      position: sticky; top: 0; z-index: 30; padding: 0.55rem 0.5rem 0.55rem 1rem;
+      background: var(--cream); border-bottom: 1px solid var(--sand);
+    }
+    .ptop__t { font-family: var(--font-serif); font-size: 1.15rem; font-weight: 500; }
+    .ptop__aj { width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+    .ptop__aj[aria-current='page'] { color: var(--sage-deep); background: var(--white); }
+    .ptop__aj svg { width: 22px; height: 22px; }
+    .pcuerpo { padding: 1rem 1rem calc(5.5rem + env(safe-area-inset-bottom)); }
+    .psec { margin-bottom: 1rem; }
+    .psec__t { display: none; }
+    .seg { display: flex; width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .seg .tab { flex: 1 0 auto; justify-content: center; padding: 0.45rem 0.7rem; }
+    .ptab {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+      padding: 0.25rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom));
+      background: var(--white); border-top: 1px solid var(--sand);
+    }
+    .ptab__it {
+      position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
+      min-height: 54px; padding: 0.4rem 0.1rem; border: 0; background: none; cursor: pointer;
+      font: inherit; font-size: 0.7rem; font-weight: 600; color: var(--ink-soft);
+    }
+    .ptab__it svg { width: 23px; height: 23px; }
+    .ptab__it[aria-current='page'] { color: var(--sage-deep); }
+    .ptab__it[aria-current='page']::before { content: ''; position: absolute; top: 0; width: 28px; height: 3px; border-radius: 0 0 3px 3px; background: var(--sage-deep); }
+    .ptab__it .cnt { position: absolute; top: 2px; left: calc(50% + 5px); min-width: 18px; height: 18px; font-size: 0.68rem; padding: 0 0.3rem; }
+    .aviso { bottom: calc(4.9rem + env(safe-area-inset-bottom)); }
+    .hoy__grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    .hoy__col { gap: 1rem; }
+    .blq { padding: 1rem; border-radius: 14px; }
+    .panel .card { padding: 1.1rem; border-radius: 14px; }
+    .card.hoy { padding: 0; }
+
+    /* Turno abierto = hoja a pantalla completa */
+    details.gs-item[open] > .gs-cuerpo {
+      position: fixed; inset: 0; z-index: 40; overflow-y: auto; overscroll-behavior: contain;
+      background: var(--white); padding: 0 1rem calc(2rem + env(safe-area-inset-bottom)); margin: 0;
+    }
+    body:has(details.gs-item[open]) { overflow: hidden; }
+    .gs-hoja__cab {
+      display: flex; align-items: center; gap: 0.5rem; position: sticky; top: 0; z-index: 1;
+      margin: 0 -1rem 0.4rem; padding: 0.5rem 1rem 0.5rem 0.4rem; background: var(--white); border-bottom: 1px solid var(--sand);
+    }
+    .gs-hoja__volver { width: 44px; height: 44px; flex: none; border: 0; border-radius: 10px; background: none; font-size: 1.9rem; line-height: 1; color: var(--ink); cursor: pointer; }
+    .gs-hoja__tit { display: flex; flex-direction: column; min-width: 0; }
+    .gs-hoja__tit strong { font-size: 1.05rem; }
+    .gs-hoja__tit span { font-size: 0.84rem; color: var(--ink-soft); }
+
+    /* Historial como lista */
+    .panel table.grid--res thead { display: none; }
+    .panel table.grid--res, .panel table.grid--res tbody, .panel table.grid--res tr, .panel table.grid--res td { display: block; width: 100%; }
+    .panel table.grid--res tr { padding: 0.7rem 0; border-top: 1px solid var(--sand); display: grid; grid-template-columns: 1fr 1fr; gap: 0.15rem 0.8rem; }
+    .panel table.grid--res td { padding: 0; border: 0; font-size: 0.88rem; }
+    .panel table.grid--res td::before { content: attr(data-l) ' · '; color: var(--ink-soft); font-size: 0.78rem; }
+    .panel table.grid--res td.grid__nom { grid-column: 1 / -1; font-weight: 650; font-size: 0.98rem; }
+    .panel table.grid--res td.grid__nom::before, .panel table.grid--res td.grid__acc::before { content: none; }
+    .panel table.grid--res td.grid__acc { grid-column: 1 / -1; text-align: left; }
+    .panel .grid-wrap { overflow: visible; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .aviso, .esq i { animation: none; }
+  }
+
   /* Compras del Club y paquetes (los crea el JS → van en is:global) */
   .cp-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
   .cp-item { background: var(--white); border: 1px solid var(--sand); border-radius: var(--radius-sm); padding: 0.75rem 0.9rem; display: grid; gap: 0.2rem; min-width: 0; }
