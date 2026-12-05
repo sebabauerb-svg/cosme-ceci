@@ -1,0 +1,45 @@
+---
+import CuentaShell from '../../../components/cuenta/CuentaShell.astro';
+import ModulosCurso from '../../../components/formacion/ModulosCurso.astro';
+import MaterialDoc from '../../../components/formacion/MaterialDoc.astro';
+import CursoCabecera from '../../../components/formacion/CursoCabecera.astro';
+import { getSql, ensurePerfil } from '../../../lib/db';
+import { cuentaActiva, pacienteActual } from '../../../lib/cuenta';
+import { cursosDeFicha, ensureCursos, formacionActiva, progresoDeFicha } from '../../../lib/cursos';
+import { whatsappLink } from '../../../data/site';
+
+// Un curso de Mis cursos: sus módulos (video + "Marcar como hecho") y el material.
+export const prerender = false;
+if (!cuentaActiva() || !formacionActiva()) return Astro.redirect('/');
+Astro.response.headers.set('cache-control', 'no-store');
+
+const sql = getSql();
+await ensurePerfil(sql);
+await ensureCursos(sql);
+const p = await pacienteActual(sql, Astro.cookies);
+if (!p) return Astro.redirect('/mi-cuenta');
+
+const id = String(Astro.params.id ?? '');
+const curso = (await cursosDeFicha(sql, p.id)).find((x) => x.curso.id === id)?.curso;
+if (!curso) return Astro.redirect('/mi-cuenta/cursos');
+const hechos = (await progresoDeFicha(sql, p.id))[curso.id] ?? [];
+---
+
+<CuentaShell title={curso.titulo} nombre={p.nombre} activa="cursos">
+  <a class="mcc__volver" href="/mi-cuenta/cursos">← Mis cursos</a>
+  <CursoCabecera curso={curso} />
+
+  <ModulosCurso curso={curso} hechos={hechos} />
+
+  <div class="mcc__mat">
+    <MaterialDoc curso={curso} />
+  </div>
+
+  <p class="mc__sub" style="text-align:center;margin-top:1.8rem">
+    ¿Dudas sobre el curso? <a href={whatsappLink(`Hola Ceci, estoy haciendo ${curso.titulo} y tengo una consulta.`)} target="_blank" rel="noopener">Escribile a Ceci</a>.
+  </p>
+</CuentaShell>
+
+<style is:global>
+  .mcc__volver { display: inline-block; margin-bottom: 1rem; color: var(--sage-deep); font-weight: 600; text-decoration: none; font-size: 0.92rem; min-height: 44px; line-height: 44px; }
+</style>

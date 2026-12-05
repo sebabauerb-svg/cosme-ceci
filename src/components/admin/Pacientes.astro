@@ -293,7 +293,9 @@ const config = {
         const c = chipVuelta(p.estado);
         if (c) chips.push(`<span class="pc-chip ${c[1]}">${esc(c[0])}</span>`);
         if (p.alertas) chips.push('<span class="pc-chip is-alerta">Alertas</span>');
-        if (!p.consentimiento) chips.push('<span class="pc-chip is-warn">Sin consentimiento</span>');
+        if (p.alumna) chips.push('<span class="pc-chip is-ok">Alumna</span>');
+        // Una alumna que nunca vino a consulta no necesita el consentimiento clínico.
+        if (!p.consentimiento && !(p.alumna && !p.consultas)) chips.push('<span class="pc-chip is-warn">Sin consentimiento</span>');
         const ini = p.nombre.split(/\s+/).slice(0, 2).map((x: string) => x[0] || '').join('').toUpperCase();
         const plan = p.plan
           ? `<span class="pc-prog"><span class="pc-bar"><i style="width:${p.plan.de ? Math.min(100, Math.round(p.plan.hechas / p.plan.de * 100)) : 0}%"></i></span><span>${esc(p.plan.tratamiento)} · ${p.plan.hechas}${p.plan.de ? ' de ' + p.plan.de : ''}</span></span>`

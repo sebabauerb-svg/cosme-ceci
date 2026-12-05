@@ -1,0 +1,126 @@
+---
+/**
+ * Material de un curso (cuaderno o manual) como página imprimible. "Descargar en
+ * PDF" imprime SOLO este material (la alumna elige "Guardar como PDF"), aunque
+ * la página tenga otras cosas alrededor (Mi cuenta, otro curso del pack).
+ */
+import { MATERIALES, type Curso } from '../../data/cursos';
+import { site } from '../../data/site';
+
+interface Props {
+  curso: Curso;
+  /** Título de la sección (por defecto "Tu material"). */
+  titulo?: string;
+}
+const { curso, titulo = 'Tu material' } = Astro.props;
+const material = MATERIALES[curso.material];
+---
+
+<section class="mat">
+  <div class="mat__cab">
+    <h2>{titulo}</h2>
+    <button type="button" class="btn btn--ghost btn--sm" data-imprimir>Descargar en PDF</button>
+  </div>
+  <p class="mat__ayuda">
+    Tocá “Descargar en PDF” y elegí <em>Guardar como PDF</em>, o imprimilo para completarlo a mano.
+  </p>
+
+  <article class="doc">
+    <header class="doc__cab">
+      <h2>{material.titulo}</h2>
+      <p>{material.subtitulo}</p>
+      <p>{site.profesional.nombre} · cgcosmetologiamedica.com</p>
+    </header>
+    {material.secciones.map((s) =>
+      s.tipo === 'tabla' ? (
+        <section class="doc__sec">
+          <h3>{s.tabla.titulo}</h3>
+          {s.tabla.intro && <p>{s.tabla.intro}</p>}
+          <div class="doc__tabla">
+            <table>
+              <thead>
+                <tr>{s.tabla.columnas.map((c) => <th>{c}</th>)}</tr>
+              </thead>
+              <tbody>
+                {s.tabla.filas.map((f) => (
+                  <tr>{f.map((celda) => <td>{celda}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : s.tipo === 'pasos' ? (
+        <section class="doc__sec">
+          <h3>{s.titulo}</h3>
+          {s.intro && <p>{s.intro}</p>}
+          <ol class="doc__pasos">
+            {s.pasos.map((p) => (
+              <li><strong>{p.titulo}.</strong> {p.texto}</li>
+            ))}
+          </ol>
+        </section>
+      ) : (
+        <section class="doc__sec">
+          <h3>{s.titulo}</h3>
+          <p>{s.texto}</p>
+        </section>
+      )
+    )}
+    <p class="doc__pie">Material de uso personal. Tiene fines educativos y no reemplaza una consulta personalizada ni médica cuando haga falta.</p>
+  </article>
+</section>
+
+<script>
+  // Imprime solo el material del botón: el resto de la página queda invisible.
+  document.querySelectorAll<HTMLButtonElement>('.mat [data-imprimir]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const doc = b.closest('.mat')!.querySelector<HTMLElement>('.doc')!;
+      doc.classList.add('is-imprimiendo');
+      document.body.classList.add('imprimiendo-doc');
+      window.addEventListener(
+        'afterprint',
+        () => {
+          doc.classList.remove('is-imprimiendo');
+          document.body.classList.remove('imprimiendo-doc');
+        },
+        { once: true }
+      );
+      window.print();
+    })
+  );
+</script>
+
+<style is:global>
+  .mat__cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+  .mat__cab h2 { margin: 0; font-size: 1.4rem; }
+  .mat .btn--sm { padding: 0.6rem 1.15rem; font-size: 0.9rem; min-height: 44px; }
+  .mat__ayuda { color: var(--ink-soft); font-size: 0.9rem; }
+  .doc {
+    background: var(--white); border: 1px solid var(--sand); border-radius: var(--radius);
+    padding: clamp(1.25rem, 4vw, 3rem); margin-top: 1rem;
+  }
+  .doc__cab { border-bottom: 1px solid var(--sand); padding-bottom: 1.25rem; margin-bottom: 1.5rem; }
+  .doc__cab h2 { margin: 0 0 0.4rem; font-size: clamp(1.4rem, 3vw, 1.9rem); }
+  .doc__cab p { margin: 0; color: var(--ink-soft); font-size: 0.9rem; }
+  .doc__sec + .doc__sec { margin-top: 2rem; }
+  .doc__sec h3 { font-size: 1.15rem; margin: 0 0 0.5rem; }
+  .doc__sec p { color: var(--ink-soft); }
+  .doc__tabla { overflow-x: auto; }
+  .doc table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  .doc th, .doc td { border: 1px solid var(--sand); padding: 0.55rem 0.65rem; text-align: left; vertical-align: top; min-width: 8rem; }
+  .doc td:empty { height: 2.2rem; }
+  .doc th { background: var(--cream-deep); font-weight: 600; }
+  .doc__pasos { display: grid; gap: 0.6rem; padding-left: 1.2rem; }
+  .doc__pie { margin-top: 2rem; font-size: 0.8rem; color: var(--ink-soft); }
+
+  @media print {
+    body.imprimiendo-doc { background: #fff; }
+    body.imprimiendo-doc * { visibility: hidden; }
+    body.imprimiendo-doc .doc.is-imprimiendo,
+    body.imprimiendo-doc .doc.is-imprimiendo * { visibility: visible; }
+    body.imprimiendo-doc .doc.is-imprimiendo {
+      position: absolute; left: 0; top: 0; width: 100%; border: 0; padding: 0; margin: 0;
+    }
+    .doc__sec { break-inside: avoid; }
+  }
+</style>

@@ -1,0 +1,22 @@
+---
+/** Encabezado de un curso (Mi cuenta y link personal: el mismo diseño en los dos). */
+import type { Curso } from '../../data/cursos';
+
+interface Props {
+  curso: Curso;
+}
+const { curso } = Astro.props;
+---
+
+<header class="mcc__cab">
+  <span class="eyebrow">{curso.categoria}</span>
+  <h2>{curso.titulo}</h2>
+  <p class="mc__meta">{curso.formato} · {curso.duracion}</p>
+</header>
+
+<style is:global>
+  .mcc__cab { margin-bottom: 1.2rem; }
+  .mcc__cab .eyebrow { margin-bottom: 0.4rem; }
+  .mcc__cab h2 { margin: 0 0 0.3rem; font-size: clamp(1.6rem, 3.6vw, 2.1rem); }
+  .mcc__mat { margin-top: 2.4rem; }
+</style>

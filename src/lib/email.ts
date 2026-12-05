@@ -417,6 +417,8 @@ export async function enviarAccesoCuenta(d: {
   /** ej. "20 minutos", "3 días" */
   vence: string;
   invitacion?: boolean;
+  /** Mi cuenta abierta solo para cursos (perfil completo apagado). */
+  soloCursos?: boolean;
 }): Promise<boolean> {
   try {
     const nombre = d.nombre.trim().split(/\s+/)[0] || d.nombre;
@@ -424,7 +426,9 @@ export async function enviarAccesoCuenta(d: {
     const asunto = d.invitacion ? `${nombre}, ¿cómo sentís tu piel hoy?` : 'Tu link para entrar a tu cuenta';
     const intro = d.invitacion
       ? `<p style="${P}">Para seguir tu evolución, te pido que completes tu registro: cómo sentís la piel y qué productos estás usando. Son unos minutos y lo revisamos en conjunto en la próxima consulta.</p>`
-      : `<p style="${P}">Pediste entrar a tu cuenta. Desde ahí ves tus turnos, las indicaciones de cada consulta y tu registro de piel.</p>`;
+      : d.soloCursos
+        ? `<p style="${P}">Pediste entrar a tu cuenta. Desde ahí ves tus cursos, cada módulo y tu avance.</p>`
+        : `<p style="${P}">Pediste entrar a tu cuenta. Desde ahí ves tus turnos, las indicaciones de cada consulta, tu registro de piel y tus cursos.</p>`;
     return await enviar(
       d.email,
       asunto,
@@ -600,7 +604,7 @@ export async function notificarCursoPagado(d: {
        <p style="font-family:system-ui;color:#2a302b;line-height:1.6">${esc(d.nombre)}, recibimos tu pago por Mercado Pago (${esc(d.monto)}${d.cuotas && d.cuotas > 1 ? ` en ${d.cuotas} cuotas` : ''}).</p>
        <p style="font-family:system-ui;color:#2a302b;line-height:1.6">Desde este link entrás a las clases y a tu material descargable, cuando quieras:</p>
        ${boton}
-       <p style="font-family:system-ui;color:#55605a;font-size:14px;line-height:1.6">El link es personal: guardá este mail para volver a entrar. Si tenés cualquier duda, escribinos por WhatsApp.</p>
+       <p style="font-family:system-ui;color:#55605a;font-size:14px;line-height:1.6">El link es personal: guardá este mail para volver a entrar. También encontrás tus cursos y tu avance en <a href="${esc(new URL(d.link).origin)}/mi-cuenta" style="color:#4f5d4c">Mi cuenta</a>, entrando con este email. Si tenés cualquier duda, escribinos por WhatsApp.</p>
        <p style="font-family:system-ui;color:#55605a;font-size:13px;line-height:1.6">Este curso tiene fines educativos y no reemplaza una consulta personalizada ni médica cuando haga falta.</p>`
     );
     const aviso = ceci
@@ -648,7 +652,7 @@ export async function enviarAccesoCurso(d: {
            : 'ya tenés acceso a tu curso.'
        } Desde acá entrás a las clases y a tu material descargable, cuando quieras:</p>
        <p style="margin:24px 0"><a href="${esc(d.link)}" style="background:#c0805f;color:#fff;text-decoration:none;padding:13px 22px;border-radius:999px;font-family:system-ui,sans-serif;font-weight:600">Entrar a mi curso</a></p>
-       <p style="font-family:system-ui;color:#55605a;font-size:14px;line-height:1.6">El link es personal: guardá este mail para volver a entrar. Si tenés cualquier duda, escribinos por WhatsApp.</p>
+       <p style="font-family:system-ui;color:#55605a;font-size:14px;line-height:1.6">El link es personal: guardá este mail para volver a entrar. También encontrás tus cursos y tu avance en <a href="${esc(new URL(d.link).origin)}/mi-cuenta" style="color:#4f5d4c">Mi cuenta</a>, entrando con este email. Si tenés cualquier duda, escribinos por WhatsApp.</p>
        <p style="font-family:system-ui;color:#55605a;font-size:13px;line-height:1.6">Este curso tiene fines educativos y no reemplaza una consulta personalizada ni médica cuando haga falta.</p>`
     );
   } catch {
