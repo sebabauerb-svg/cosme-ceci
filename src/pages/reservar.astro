@@ -692,7 +692,7 @@ const senaLabel = fmt(SENA_UYU);
     }
     $('#ses-label').textContent = state.sesiones.length
       ? `Elegiste ${state.sesiones.length} de ${max} sesiones`
-      : `Este tratamiento tiene ${max} sesiones. Elegí el día y el horario de cada una (al menos ${sep} días entre una y otra).`;
+      : `Este tratamiento tiene ${max} sesiones. Elegí el día y el horario de cada una (${sep < 7 ? `hasta 2 por semana, con al menos ${sep} días entre una y otra` : `al menos ${sep} días entre una y otra`}).`;
     const lista = $('#ses-lista');
     lista.innerHTML = '';
     state.sesiones.forEach((x) => {
