@@ -4,7 +4,7 @@ import ModulosCurso from '../../../components/formacion/ModulosCurso.astro';
 import MaterialDoc from '../../../components/formacion/MaterialDoc.astro';
 import CursoCabecera from '../../../components/formacion/CursoCabecera.astro';
 import { getSql } from '../../../lib/db';
-import { ensureCursos, progresoDeFicha, vincularInscripcion } from '../../../lib/cursos';
+import { contenidosCursos, ensureCursos, progresoDeFicha, vincularInscripcion, type Contenidos } from '../../../lib/cursos';
 import { cuentaActiva } from '../../../lib/cuenta';
 import { productoFormacion } from '../../../data/cursos';
 import { whatsappLink } from '../../../data/site';
@@ -17,6 +17,7 @@ export const prerender = false;
 const token = String(Astro.params.token ?? '');
 let ins: any = null;
 let hechos: Record<string, string[]> = {};
+let contenidos: Contenidos = {};
 if (/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
   try {
     const sql = getSql();
@@ -28,6 +29,7 @@ if (/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
     if (ins?.estado === 'pagada') {
       const pid = await vincularInscripcion(sql, ins.id);
       if (pid) hechos = await progresoDeFicha(sql, pid);
+      contenidos = await contenidosCursos(sql);
     }
   } catch (e) {
     console.error('Acceso a curso:', e instanceof Error ? e.message : e);
@@ -73,7 +75,7 @@ Astro.response.headers.set('referrer-policy', 'no-referrer');
       {cursos.map((curso) => (
         <section class="acc__curso" id={curso.id}>
           <CursoCabecera curso={curso} />
-          <ModulosCurso curso={curso} hechos={hechos[curso.id] ?? []} token={token} />
+          <ModulosCurso curso={curso} hechos={hechos[curso.id] ?? []} token={token} contenidos={contenidos[curso.id]} />
           <div class="mcc__mat">
             <MaterialDoc curso={curso} titulo={varios ? `Material: ${curso.titulo}` : 'Tu material'} />
           </div>

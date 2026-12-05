@@ -1,21 +1,24 @@
 ---
 /**
- * Módulos de un curso con su avance: cada módulo se abre (video o "Disponible
- * muy pronto") y se marca como hecho. Lo usan Mi cuenta → Mis cursos y el link
+ * Módulos de un curso con su avance: cada módulo se abre (video si hay, y la
+ * lectura que carga Ceci en /admin → Cursos) y se marca como hecho. Lo usan Mi cuenta → Mis cursos y el link
  * personal (/formacion/acceso/<token>); el avance es el mismo (progreso_cursos,
  * por ficha). Un curso de un solo módulo muestra solo ese.
  * Guarda con POST /api/formacion/progreso: con la sesión de Mi cuenta o, desde
  * el link personal, con `token`.
  */
 import { idYoutube, type Curso } from '../../data/cursos';
+import type { ContenidoModulo } from '../../lib/cursos';
 
 interface Props {
   curso: Curso;
   hechos: string[];
+  /** Lectura y video de cada módulo (contenidosCursos()[curso.id]). */
+  contenidos?: Record<string, ContenidoModulo>;
   /** Token del link personal (sin él, usa la sesión de Mi cuenta). */
   token?: string | null;
 }
-const { curso, hechos, token } = Astro.props;
+const { curso, hechos, token, contenidos = {} } = Astro.props;
 const total = curso.clases.length;
 const n = curso.clases.filter((c) => hechos.includes(c.id)).length;
 // Se abre el primer módulo sin hacer (o el primero si ya hizo todos).
@@ -36,7 +39,9 @@ const pct = total ? Math.round((n / total) * 100) : 0;
   <ol class="mod__lista">
     {curso.clases.map((c, i) => {
       const hecho = hechos.includes(c.id);
-      const yt = idYoutube(c.url);
+      const cont = contenidos[c.id];
+      const yt = idYoutube(cont ? cont.video : c.url);
+      const html = cont?.html ?? '';
       return (
         <li class="mod__item" data-clase={c.id} data-hecho={hecho ? '1' : '0'}>
           <details open={c.id === abierto}>
@@ -59,9 +64,12 @@ const pct = total ? Math.round((n / total) * 100) : 0;
                     allowfullscreen
                   ></iframe>
                 </div>
-              ) : (
-                <p class="mod__pronto">El video de este módulo va a estar disponible muy pronto. Mientras tanto podés avanzar con el material.</p>
-              )}
+              ) : null}
+              {html ? (
+                <div class="lec" set:html={html} />
+              ) : !yt ? (
+                <p class="mod__pronto">El contenido de este módulo está en preparación. Mientras tanto podés avanzar con el material descargable.</p>
+              ) : null}
               <div class="mod__acc">
                 <button type="button" class={`btn ${hecho ? 'btn--ghost' : 'btn--primary'} btn--sm`} data-marcar>
                   {hecho ? 'Marcar como no hecho' : 'Marcar como hecho'}
@@ -170,6 +178,19 @@ const pct = total ? Math.round((n / total) * 100) : 0;
     margin: 0; padding: 1rem 1.1rem; border-radius: var(--radius-sm); background: var(--cream-deep);
     color: var(--ink-soft); font-size: 0.92rem; line-height: 1.6;
   }
+  /* Lectura del módulo (texto de /admin → Cursos). */
+  .lec { color: var(--ink); line-height: 1.75; font-size: 1rem; max-width: 62ch; }
+  .lec > :first-child { margin-top: 0; }
+  .lec p { margin: 0 0 1rem; }
+  .lec h3 { font-size: 1.2rem; margin: 1.6rem 0 0.6rem; }
+  .lec h4 { font-size: 1.02rem; margin: 1.3rem 0 0.5rem; font-family: var(--font-sans); font-weight: 600; }
+  .lec ul, .lec ol { margin: 0 0 1rem; padding-left: 1.3rem; display: grid; gap: 0.4rem; }
+  .lec a { color: var(--sage-deep); }
+  .lec__nota {
+    margin: 0.4rem 0 1.2rem; padding: 0.9rem 1.1rem; border-radius: var(--radius-sm);
+    background: var(--cream-deep); color: var(--ink-soft); font-size: 0.94rem;
+  }
+  .lec__nota p { margin: 0; }
   .mod__acc { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
   .mod .btn--sm { padding: 0.6rem 1.15rem; font-size: 0.9rem; min-height: 44px; }
   .mod__msg { font-size: 0.85rem; color: var(--clay-deep); }

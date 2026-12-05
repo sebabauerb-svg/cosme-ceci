@@ -21,7 +21,9 @@ import { mismoMonto, formatMonto } from './compras';
 import { alertarPagoSinTurno, notificarCursoPagado } from './email';
 import { ensurePacientes } from './db';
 import { normEmail, normTel } from './pacientes';
-import { productoFormacion, cursoPorId, type Curso } from '../data/cursos';
+import { productoFormacion, cursoPorId, CURSOS, idYoutube, type Curso } from '../data/cursos';
+import { LECTURA_INICIAL } from '../data/cursos-lectura';
+import { textoAHtml } from './texto-curso';
 
 export const PREFIJO_REF = 'curso:';
 
@@ -75,6 +77,61 @@ export async function ensureCursos(sql: any) {
     )
   `;
   await sql`alter table progreso_cursos enable row level security`;
+  // Lectura y video de cada módulo, editables en /admin → Cursos (dic-2026).
+  await sql`
+    create table if not exists contenido_cursos (
+      curso_id text not null,
+      clase_id text not null,
+      texto text,
+      video_url text,
+      updated_at timestamptz not null default now(),
+      primary key (curso_id, clase_id)
+    )
+  `;
+  await sql`alter table contenido_cursos enable row level security`;
+}
+
+/** Lectura (texto del editor) y video de un módulo. `origen` dice de dónde sale el texto. */
+export type ContenidoModulo = {
+  texto: string;
+  html: string;
+  video: string | null;
+  origen: 'panel' | 'borrador' | 'vacio';
+  editado_at: string | null;
+};
+export type Contenidos = Record<string, Record<string, ContenidoModulo>>;
+
+/**
+ * Contenido de todos los módulos: lo cargado en /admin → Cursos; si un módulo no
+ * tiene nada, el borrador inicial (src/data/cursos-lectura.ts) y el video del
+ * código. Nunca lanza: si la base falla, usa lo del código.
+ */
+export async function contenidosCursos(sql: any): Promise<Contenidos> {
+  let filas: any[] = [];
+  try {
+    await ensureCursos(sql);
+    filas = (await sql`select curso_id, clase_id, texto, video_url, updated_at from contenido_cursos`) as any[];
+  } catch (e) {
+    console.error('Formación: no se pudo leer el contenido de los módulos:', e instanceof Error ? e.message : e);
+  }
+  const out: Contenidos = {};
+  for (const c of CURSOS) {
+    out[c.id] = {};
+    for (const m of c.clases) {
+      const f = filas.find((x) => x.curso_id === c.id && x.clase_id === m.id);
+      const borrador = LECTURA_INICIAL[c.id]?.[m.id] ?? '';
+      const texto = f?.texto != null ? String(f.texto) : borrador;
+      const video = f ? (f.video_url ?? null) : m.url;
+      out[c.id][m.id] = {
+        texto,
+        html: textoAHtml(texto),
+        video: idYoutube(video) ? video : null,
+        origen: f?.texto != null ? 'panel' : borrador ? 'borrador' : 'vacio',
+        editado_at: f?.updated_at ? new Date(f.updated_at).toISOString() : null,
+      };
+    }
+  }
+  return out;
 }
 
 export const linkAcceso = (origin: string, token: string) => `${origin}/formacion/acceso/${token}`;

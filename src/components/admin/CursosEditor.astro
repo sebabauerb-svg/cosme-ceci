@@ -1,0 +1,169 @@
+---
+/**
+ * Pestaña "Cursos" del panel: el texto que leen las alumnas en cada módulo y,
+ * cuando esté grabado, el link de YouTube. Guarda en /api/admin/cursos (tabla
+ * contenido_cursos). Sin nada cargado, cada módulo usa el borrador inicial
+ * (src/data/cursos-lectura.ts) o queda "en preparación". Se ve siempre (aunque
+ * la venta esté apagada), para preparar el contenido antes del lanzamiento.
+ */
+import { CURSOS } from '../../data/cursos';
+import { getSql } from '../../lib/db';
+import { contenidosCursos, type Contenidos } from '../../lib/cursos';
+
+let contenidos: Contenidos = {};
+try {
+  contenidos = await contenidosCursos(getSql());
+} catch {
+  /* sin base: el script avisa al guardar */
+}
+const fecha = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString('es-UY', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Montevideo' }) : '';
+const ORIGEN = { panel: 'Editado', borrador: 'Borrador del guion', vacio: 'Sin contenido' } as const;
+---
+
+<section class="card" data-tab="cursos">
+  <h2>Cursos</h2>
+  <p class="muted">
+    Lo que leen las alumnas en cada módulo de Formación. Escribí o pegá el texto y tocá «Guardar». Mientras no haya
+    video, el módulo se lee en la web; cuando lo subas a YouTube como «No listado», pegá el link y aparece arriba del texto.
+  </p>
+  <details class="ce-ayuda">
+    <summary>Cómo darle formato al texto</summary>
+    <ul>
+      <li>Dejá una <strong>línea en blanco</strong> entre párrafos.</li>
+      <li><code>## Subtítulo</code> para un subtítulo.</li>
+      <li><code>- </code> al principio de la línea para una lista; <code>1. </code> para una lista numerada.</li>
+      <li><code>&gt; </code> al principio para un recuadro de nota (ideal para precauciones).</li>
+      <li><code>**negrita**</code>, <code>*cursiva*</code> y <code>[texto](https://link)</code>.</li>
+    </ul>
+  </details>
+
+  {CURSOS.map((c) => (
+    <fieldset class="ce-curso">
+      <legend>{c.titulo}</legend>
+      {c.clases.map((m) => {
+        const x = contenidos[c.id]?.[m.id];
+        const origen = x?.origen ?? 'vacio';
+        return (
+          <details class="ce-mod" data-curso={c.id} data-clase={m.id} data-origen={origen}>
+            <summary>
+              <span class="ce-mod__tit">{m.titulo}</span>
+              <span class={`ce-estado ce-estado--${origen}`} data-estado>
+                {ORIGEN[origen]}{origen === 'panel' && x?.editado_at ? ` · ${fecha(x.editado_at)}` : ''}
+              </span>
+            </summary>
+            <div class="ce-mod__cuerpo">
+              <label class="nv-campo">Texto del módulo
+                <textarea name="texto" rows="16" spellcheck="true">{x?.texto ?? ''}</textarea>
+              </label>
+              <label class="nv-campo">Video de YouTube <small>(opcional: link de «Compartir» del video)</small>
+                <input name="video" type="url" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" value={x?.video ?? ''} />
+              </label>
+              <div class="ce-acc">
+                <button type="button" class="btn btn--primary btn--sm" data-guardar>Guardar</button>
+                <button type="button" class="btn btn--ghost btn--sm" data-vista>Ver cómo queda</button>
+                {origen === 'panel' && <button type="button" class="gs-rec" data-restaurar>Volver al borrador original</button>}
+                <span class="ce-msg" role="status"></span>
+              </div>
+              <div class="ce-vista lec" hidden></div>
+            </div>
+          </details>
+        );
+      })}
+    </fieldset>
+  ))}
+</section>
+
+<script>
+  import { textoAHtml } from '../../lib/texto-curso';
+
+  document.querySelectorAll<HTMLElement>('.ce-mod').forEach((mod) => {
+    const ta = mod.querySelector<HTMLTextAreaElement>('textarea')!;
+    const video = mod.querySelector<HTMLInputElement>('input[name="video"]')!;
+    const msg = mod.querySelector<HTMLElement>('.ce-msg')!;
+    const vista = mod.querySelector<HTMLElement>('.ce-vista')!;
+    const estado = mod.querySelector<HTMLElement>('[data-estado]')!;
+    let armado = false;
+
+    const enviar = async (body: Record<string, unknown>) => {
+      const res = await fetch('/api/admin/cursos', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ curso: mod.dataset.curso, clase: mod.dataset.clase, ...body }),
+      });
+      if (res.status === 401) throw new Error('Tu sesión expiró. Recargá la página e ingresá de nuevo.');
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) throw new Error(d.error || 'No se pudo guardar.');
+      return d;
+    };
+
+    mod.querySelector('[data-vista]')!.addEventListener('click', () => {
+      vista.innerHTML = textoAHtml(ta.value) || '<p class="muted">El módulo queda sin texto: se ve «en preparación».</p>';
+      vista.hidden = !vista.hidden;
+    });
+    ta.addEventListener('input', () => { if (!vista.hidden) vista.innerHTML = textoAHtml(ta.value); msg.textContent = 'Sin guardar'; });
+
+    mod.querySelector('[data-guardar]')!.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      btn.disabled = true; msg.textContent = 'Guardando…';
+      try {
+        await enviar({ texto: ta.value, video: video.value });
+        msg.textContent = 'Guardado. Ya lo ven las alumnas.';
+        estado.textContent = 'Editado · recién';
+        estado.className = 'ce-estado ce-estado--panel';
+      } catch (err) { msg.textContent = (err as Error).message; }
+      btn.disabled = false;
+    });
+
+    // Volver al borrador en dos toques (sin confirm(), que el navegador del panel puede bloquear).
+    mod.querySelector('[data-restaurar]')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      if (!armado) {
+        armado = true; btn.textContent = 'Tocá de nuevo: se pierde lo que cargaste';
+        setTimeout(() => { armado = false; btn.textContent = 'Volver al borrador original'; }, 6000);
+        return;
+      }
+      btn.disabled = true;
+      try { await enviar({ restaurar: true }); location.reload(); }
+      catch (err) { msg.textContent = (err as Error).message; btn.disabled = false; }
+    });
+  });
+</script>
+
+<style is:global>
+  .ce-ayuda { margin: 0.6rem 0 1.4rem; font-size: 0.9rem; color: var(--ink-soft); }
+  .ce-ayuda summary { cursor: pointer; font-weight: 600; color: var(--sage-deep); }
+  .ce-ayuda ul { margin: 0.6rem 0 0; padding-left: 1.2rem; display: grid; gap: 0.3rem; }
+  .ce-ayuda code { background: var(--cream-deep); padding: 0.05rem 0.35rem; border-radius: var(--radius-sm); font-size: 0.85rem; }
+  .ce-curso { border: 0; margin: 0 0 1.6rem; padding: 0; min-width: 0; }
+  .ce-curso legend { font-family: var(--font-serif); font-size: 1.2rem; color: var(--ink); margin-bottom: 0.6rem; padding: 0; }
+  .ce-mod { border: 1px solid var(--sand); border-radius: var(--radius-sm); background: var(--white); margin-bottom: 0.6rem; }
+  .ce-mod summary {
+    cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 0.4rem 1rem; padding: 0.8rem 1rem; min-height: 44px;
+  }
+  .ce-mod summary::-webkit-details-marker { display: none; }
+  .ce-mod__tit { font-weight: 600; color: var(--ink); }
+  .ce-estado { font-size: 0.78rem; font-weight: 600; padding: 0.15rem 0.6rem; border-radius: 999px; background: var(--cream-deep); color: var(--ink-soft); }
+  .ce-estado--panel { background: color-mix(in srgb, var(--sage) 18%, var(--white)); color: var(--sage-deep); }
+  .ce-mod__cuerpo { padding: 0 1rem 1rem; display: grid; gap: 0.9rem; }
+  .ce-mod textarea, .ce-mod input {
+    font: inherit; font-weight: 400; font-size: 0.95rem; padding: 0.7rem 0.8rem; border: 1px solid var(--sand);
+    border-radius: var(--radius-sm); background: var(--white); color: var(--ink); width: 100%; box-sizing: border-box;
+  }
+  .ce-mod textarea { resize: vertical; line-height: 1.6; min-height: 14rem; }
+  .ce-mod small { font-weight: 400; color: var(--ink-soft); }
+  .ce-acc { display: flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; align-items: center; }
+  .ce-msg { font-size: 0.85rem; color: var(--ink-soft); }
+  .ce-vista { border: 1px dashed var(--sand); border-radius: var(--radius-sm); padding: 1rem 1.2rem; background: var(--cream); }
+  .ce-vista[hidden] { display: none; }
+  /* Misma lectura que ve la alumna (ver ModulosCurso.astro). */
+  .lec { color: var(--ink); line-height: 1.75; font-size: 1rem; max-width: 62ch; }
+  .lec > :first-child { margin-top: 0; }
+  .lec p { margin: 0 0 1rem; }
+  .lec h3 { font-size: 1.2rem; margin: 1.6rem 0 0.6rem; }
+  .lec h4 { font-size: 1.02rem; margin: 1.3rem 0 0.5rem; font-family: var(--font-sans); font-weight: 600; }
+  .lec ul, .lec ol { margin: 0 0 1rem; padding-left: 1.3rem; display: grid; gap: 0.4rem; }
+  .lec__nota { margin: 0.4rem 0 1.2rem; padding: 0.9rem 1.1rem; border-radius: var(--radius-sm); background: var(--cream-deep); color: var(--ink-soft); font-size: 0.94rem; }
+  .lec__nota p { margin: 0; }
+</style>

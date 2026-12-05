@@ -12,6 +12,7 @@ import { githubConfigurado } from '../lib/novedades';
 import { GALERIA, rutaFoto } from '../data/galeria-newsletter';
 import Pacientes from '../components/admin/Pacientes.astro';
 import Alumnas from '../components/admin/Alumnas.astro';
+import CursosEditor from '../components/admin/CursosEditor.astro';
 import { formacionActiva } from '../lib/cursos';
 
 // WhatsApp automático: cambia los textos del panel ("te avisamos por WhatsApp").
@@ -114,6 +115,7 @@ if (authed) {
             <button class="tab" data-ir="precios">Precios</button>
             <button class="tab" data-ir="novedades">Novedades</button>
             <button class="tab" data-ir="newsletter">Newsletter</button>
+            <button class="tab" data-ir="cursos">Cursos</button>
             {formacionActiva() && <button class="tab" data-ir="alumnas">Alumnas</button>}
           </nav>
 
@@ -326,6 +328,7 @@ if (authed) {
 
           <Pacientes />
 
+          <CursosEditor />
           {formacionActiva() && <Alumnas />}
 
           <section class="card" data-tab="novedades">

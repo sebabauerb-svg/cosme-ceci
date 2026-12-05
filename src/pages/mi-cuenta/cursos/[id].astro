@@ -5,7 +5,7 @@ import MaterialDoc from '../../../components/formacion/MaterialDoc.astro';
 import CursoCabecera from '../../../components/formacion/CursoCabecera.astro';
 import { getSql, ensurePerfil } from '../../../lib/db';
 import { cuentaActiva, pacienteActual } from '../../../lib/cuenta';
-import { cursosDeFicha, ensureCursos, formacionActiva, progresoDeFicha } from '../../../lib/cursos';
+import { contenidosCursos, cursosDeFicha, ensureCursos, formacionActiva, progresoDeFicha } from '../../../lib/cursos';
 import { whatsappLink } from '../../../data/site';
 
 // Un curso de Mis cursos: sus módulos (video + "Marcar como hecho") y el material.
@@ -23,13 +23,14 @@ const id = String(Astro.params.id ?? '');
 const curso = (await cursosDeFicha(sql, p.id)).find((x) => x.curso.id === id)?.curso;
 if (!curso) return Astro.redirect('/mi-cuenta/cursos');
 const hechos = (await progresoDeFicha(sql, p.id))[curso.id] ?? [];
+const contenidos = (await contenidosCursos(sql))[curso.id];
 ---
 
 <CuentaShell title={curso.titulo} nombre={p.nombre} activa="cursos">
   <a class="mcc__volver" href="/mi-cuenta/cursos">← Mis cursos</a>
   <CursoCabecera curso={curso} />
 
-  <ModulosCurso curso={curso} hechos={hechos} />
+  <ModulosCurso curso={curso} hechos={hechos} contenidos={contenidos} />
 
   <div class="mcc__mat">
     <MaterialDoc curso={curso} />
