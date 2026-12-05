@@ -114,9 +114,14 @@ const HERRAMIENTAS = [
       const tag = n.tagName.toLowerCase();
       const estilo = (n.getAttribute('style') ?? '').toLowerCase();
       if (tag === 'br') return '\n';
-      if (tag === 'b' || tag === 'strong' || /font-weight:\s*(bold|[6-9]00)/.test(estilo))
-        return dentro.trim() ? `**${dentro.trim()}** ` : '';
-      if (tag === 'i' || tag === 'em' || /font-style:\s*italic/.test(estilo)) return dentro.trim() ? `*${dentro.trim()}* ` : '';
+      // Marca de formato pegada al texto; los espacios de alrededor se conservan afuera.
+      const marcar = (m: string) => {
+        const t = dentro.trim();
+        if (!t) return dentro;
+        return `${/^\s/.test(dentro) ? ' ' : ''}${m}${t}${m}${/\s$/.test(dentro) ? ' ' : ''}`;
+      };
+      if (tag === 'b' || tag === 'strong' || /font-weight:\s*(bold|[6-9]00)/.test(estilo)) return marcar('**');
+      if (tag === 'i' || tag === 'em' || /font-style:\s*italic/.test(estilo)) return marcar('*');
       if (tag === 'a') {
         const href = n.getAttribute('href') ?? '';
         return /^https?:\/\//.test(href) ? `[${dentro.trim()}](${href})` : dentro;
@@ -236,7 +241,12 @@ const HERRAMIENTAS = [
       const texto = htmlATexto(html);
       if (!texto) return;
       e.preventDefault();
-      reemplazar(ta.selectionStart, ta.selectionEnd, texto);
+      // Lo pegado son bloques: van separados por una línea en blanco de lo que hay antes y después.
+      const antes = ta.value.slice(0, ta.selectionStart);
+      const despues = ta.value.slice(ta.selectionEnd);
+      const pre = !antes || /\n\n$/.test(antes) ? '' : /\n$/.test(antes) ? '\n' : '\n\n';
+      const post = !despues || /^\n\n/.test(despues) ? '' : /^\n/.test(despues) ? '\n' : '\n\n';
+      reemplazar(ta.selectionStart, ta.selectionEnd, pre + texto + post);
     });
 
     const enviar = async (body: Record<string, unknown>) => {
@@ -289,6 +299,8 @@ const HERRAMIENTAS = [
 </script>
 
 <style is:global>
+  /* Las tarjetas de componentes no reciben el estilo scoped del panel. */
+  .card[data-tab='formacion'] { margin-bottom: 2rem; }
   .ce-precios {
     display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.4rem; margin: 0.4rem 0 1.6rem;
     padding: 0.8rem 1rem; border-radius: var(--radius-sm); background: var(--cream-deep); font-size: 0.9rem; color: var(--ink-soft);
