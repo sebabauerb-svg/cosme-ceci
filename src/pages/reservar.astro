@@ -7,13 +7,14 @@ import { modalidades } from '../data/modalidades';
 import { esMembresia } from '../data/club';
 import { site, whatsappLink } from '../data/site';
 import { SENA_UYU, SESION_ID, senaOnline } from '../lib/precios';
-import { leerPrecios, precioModalidadTexto, claveTratamiento, senaDeReserva, senaPorTratamientoActiva } from '../lib/precios-vigentes';
+import { leerPrecios, precioModalidadTexto, claveTratamiento, senaDeReserva, haySenasPropias } from '../lib/precios-vigentes';
 import { categoriasTratamientos, formatUYU } from '../data/tratamientos';
 import { cacheCdn } from '../lib/cache';
 import { pagoMembresiasActivo, productoPorId, productosPaquete, productoSesion, paqueteDeTratamiento, paquetesDeTratamiento, modoReserva, sesionesDePaquete, frecuenciaDias, montoPorVia, formatMonto, type Producto } from '../lib/compras';
 
 // SSR con caché de CDN: el precio de cada modalidad es el que Ceci carga en
-// /admin → Precios, sin redeploy. La seña sigue fija (src/lib/precios.ts).
+// /admin → Precios, sin redeploy, igual que la seña y el modo de reserva de cada
+// tratamiento (src/lib/precios-vigentes.ts).
 export const prerender = false;
 cacheCdn(Astro.response);
 const precios = await leerPrecios();
@@ -90,10 +91,10 @@ const items = [itemSesion, ...itemsModalidades];
 
 // Tratamientos del catálogo: se eligen en el paso 1 (desplegable "Tratamientos")
 // o directo desde la home (?tratamiento=id). Precio vigente del panel; sin precio
-// → "Valor en consulta". La seña puede ser propia del tratamiento
-// (SENA_POR_TRATAMIENTO_ACTIVA) y, con el cobro online prendido, la sesión se
-// puede pagar completa en hasta 3 cuotas (solo las que tienen valor por sesión).
-const senaPorTrat = senaPorTratamientoActiva();
+// → "Valor en consulta". La seña puede ser propia del tratamiento (la carga
+// Ceci en /admin → Precios) y, con el cobro online prendido, cómo se reserva
+// (seña, sesión completa o tratamiento completo) también lo elige ella.
+const senaPorTrat = haySenasPropias(precios);
 const tratamientos = categoriasTratamientos.flatMap((cat) =>
   cat.tratamientos.map((t) => {
     const v = precios[claveTratamiento(t.id)];

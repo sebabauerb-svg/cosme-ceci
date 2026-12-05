@@ -5,7 +5,8 @@ import Base from '../layouts/Base.astro';
 import { isAdmin } from '../lib/admin';
 import { getSql, ensureFranjas, ensureDuracionMin, ensureConfirmacion } from '../lib/db';
 import { whatsappConfigurado } from '../lib/whatsapp';
-import { itemsVigentes, senaPorTratamientoActiva, type ItemPrecio } from '../lib/precios-vigentes';
+import { itemsVigentes, MODOS_RESERVA, type ItemPrecio, type ModoReserva } from '../lib/precios-vigentes';
+import { modosVigentes, NOMBRE_MODO, pagoMembresiasActivo } from '../lib/compras';
 import { SENA_UYU } from '../lib/precios';
 import { formatUYU } from '../data/tratamientos';
 import { githubConfigurado } from '../lib/novedades';
@@ -19,9 +20,10 @@ import { formacionActiva } from '../lib/cursos';
 const waAuto = whatsappConfigurado();
 // Editor de novedades: sin token de GitHub no puede guardar.
 const editorNovedades = githubConfigurado();
-// Seña por tratamiento: la columna del panel solo aparece con el interruptor prendido.
-const senaPorTrat = senaPorTratamientoActiva();
+// Cobro de cada tratamiento (seña, paquetes, cómo se reserva): lo edita Ceci.
 const senaGeneral = formatUYU(SENA_UYU);
+const cobroOnline = pagoMembresiasActivo();
+let modosHoy: Record<string, ModoReserva> = {};
 
 const authed = isAdmin(Astro.cookies);
 
@@ -73,7 +75,9 @@ if (authed) {
     dbError = e instanceof Error ? e.message : String(e);
   }
   // itemsVigentes() nunca lanza: si la base falla, trae los valores del código.
-  for (const it of await itemsVigentes()) {
+  const vigentes = await itemsVigentes();
+  modosHoy = modosVigentes(vigentes);
+  for (const it of vigentes) {
     const g = gruposPrecios.find((x) => x.grupo === it.grupo);
     if (g) g.items.push(it);
     else gruposPrecios.push({ grupo: it.grupo, items: [it] });
@@ -218,12 +222,11 @@ if (authed) {
               <div>
                 <h2>Precios</h2>
                 <p class="muted">Lo que ve la gente en la web. Escribí el valor en pesos, sin puntos. Si no querés mostrar un precio, marcá «Valor en consulta». Los cambios se ven en la web en alrededor de un minuto.</p>
-                {senaPorTrat
-                  ? <p class="muted">La «Seña» es lo que se cobra para reservar ese tratamiento. Si la dejás vacía, vale la seña general de {senaGeneral}.</p>
-                  : <p class="muted">La seña para reservar online es de {senaGeneral} para todo y no cambia desde acá.</p>}
+                <p class="muted">En cada tratamiento elegís también <strong>cómo se reserva</strong>: con seña y una sesión, pagando la sesión completa, o pagando el tratamiento completo (el paquete) y agendando todas las sesiones. La «Seña» es lo que se cobra para reservarlo; si la dejás vacía, vale la seña general de {senaGeneral}. Las consultas siguen con la seña general.</p>
+                {!cobroOnline && <p class="muted">El cobro online está apagado: por ahora todo se reserva con seña, elijas lo que elijas.</p>}
               </div>
             </div>
-            <form id="pr-form" novalidate>
+            <form id="pr-form" novalidate data-modos={JSON.stringify(NOMBRE_MODO)} data-cobro={cobroOnline ? '1' : '0'}>
               {gruposPrecios.map((g) => (
                 <fieldset class="pr-grupo">
                   <legend>{g.grupo}</legend>
@@ -255,7 +258,17 @@ if (authed) {
                             </span>
                           </label>
                         )}
-                        {senaPorTrat && it.clave.startsWith('trat:') && (
+                        {it.clave.startsWith('trat:') && (
+                          <label class="pr-campo">
+                            <span>Paquete de 12</span>
+                            <span class="pr-input">
+                              <i aria-hidden="true">$</i>
+                              <input type="text" inputmode="numeric" autocomplete="off" name="paquete12"
+                                value={it.paquete12 ?? ''} disabled={it.precio == null} placeholder="Sin paquete" />
+                            </span>
+                          </label>
+                        )}
+                        {it.clave.startsWith('trat:') && (
                           <label class="pr-campo">
                             <span>Seña</span>
                             <span class="pr-input">
@@ -266,6 +279,25 @@ if (authed) {
                           </label>
                         )}
                       </div>
+                      {it.clave.startsWith('trat:') && (
+                        <div class="pr-modo">
+                          <label class="pr-campo">
+                            <span>Cómo se reserva</span>
+                            <select name="modo">
+                              <option value="" selected={it.modo == null}>Automático</option>
+                              {MODOS_RESERVA.map((m) => (
+                                <option value={m} selected={it.modo === m}>{NOMBRE_MODO[m]}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <p class="pr-modo__hoy" data-modo-hoy>
+                            Hoy se reserva con: <strong>{NOMBRE_MODO[modosHoy[it.clave] ?? 'sena']}</strong>
+                            {it.modo != null && modosHoy[it.clave] !== it.modo && cobroOnline && (
+                              <span> (falta el precio para cobrarlo así)</span>
+                            )}
+                          </p>
+                        </div>
+                      )}
                       <label class="pr-consulta">
                         <input type="checkbox" name="consulta" checked={it.precio == null} />
                         {it.clave.startsWith('curso:') ? 'Sin precio (no se vende online)' : 'Valor en consulta (no mostrar precio)'}
@@ -586,6 +618,7 @@ if (authed) {
         (ev.target as HTMLInputElement).classList.remove('is-mal');
         ensuciar();
       });
+      it.querySelector<HTMLSelectElement>('select[name="modo"]')?.addEventListener('change', ensuciar);
       inputs.forEach((i) =>
         i.addEventListener('input', () => {
           i.classList.remove('is-mal');
@@ -601,26 +634,34 @@ if (authed) {
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const precios: { clave: string; precio: number | null; paquete6: number | null; sena?: number | null }[] = [];
+      type Envio = { clave: string; precio: number | null; paquete6: number | null; sena?: number | null; paquete12?: number | null; modo?: string | null };
+      const precios: Envio[] = [];
       let primeroMal: HTMLInputElement | null = null;
       for (const it of items) {
-        // Seña propia del tratamiento (solo si la columna está a la vista).
+        // Tratamientos: seña propia y cómo se reserva (siempre viajan).
         const inS = it.querySelector<HTMLInputElement>('input[name="sena"]');
         const sena = inS ? leer(inS.value) : null;
         if (inS && Number.isNaN(sena)) {
           inS.classList.add('is-mal');
           primeroMal ??= inS;
         }
-        const conSena = inS ? { sena } : {};
+        const selM = it.querySelector<HTMLSelectElement>('select[name="modo"]');
+        const conSena = inS ? { sena, modo: selM?.value || null } : {};
         const enConsulta = it.querySelector<HTMLInputElement>('input[name="consulta"]')!.checked;
         if (enConsulta) {
-          precios.push({ clave: it.dataset.clave!, precio: null, paquete6: null, ...conSena });
+          precios.push({ clave: it.dataset.clave!, precio: null, paquete6: null, ...(inS ? { paquete12: null } : {}), ...conSena });
           continue;
         }
         const inP = it.querySelector<HTMLInputElement>('input[name="precio"]')!;
         const inK = it.querySelector<HTMLInputElement>('input[name="paquete6"]');
+        const inK12 = it.querySelector<HTMLInputElement>('input[name="paquete12"]');
         const precio = leer(inP.value);
         const paquete6 = inK ? leer(inK.value) : null;
+        const paquete12 = inK12 ? leer(inK12.value) : null;
+        if (inK12 && Number.isNaN(paquete12)) {
+          inK12.classList.add('is-mal');
+          primeroMal ??= inK12;
+        }
         // Sin «Valor en consulta», el valor por sesión es obligatorio.
         if (precio == null || Number.isNaN(precio)) {
           inP.classList.add('is-mal');
@@ -630,7 +671,7 @@ if (authed) {
           inK.classList.add('is-mal');
           primeroMal ??= inK;
         }
-        precios.push({ clave: it.dataset.clave!, precio, paquete6, ...conSena });
+        precios.push({ clave: it.dataset.clave!, precio, paquete6, ...(inK12 ? { paquete12 } : {}), ...conSena });
       }
       if (primeroMal) {
         aviso('Revisá los campos marcados: solo números, o marcá «Valor en consulta».', true);
@@ -648,6 +689,20 @@ if (authed) {
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo guardar.');
         form.querySelectorAll('.pr-pend').forEach((el) => el.remove());
+        // Cómo se reserva cada tratamiento con lo recién guardado.
+        const modos: Record<string, string> = d.modos ?? {};
+        const nombres: Record<string, string> = JSON.parse(form.dataset.modos || '{}');
+        for (const it of items) {
+          const hoy = it.querySelector<HTMLElement>('[data-modo-hoy]');
+          const m = modos[it.dataset.clave!];
+          if (!hoy || !m) continue;
+          const elegido = it.querySelector<HTMLSelectElement>('select[name="modo"]')?.value || '';
+          hoy.replaceChildren('Hoy se reserva con: ');
+          const b = document.createElement('strong');
+          b.textContent = nombres[m] ?? m;
+          hoy.append(b);
+          if (elegido && elegido !== m && form.dataset.cobro === '1') hoy.append(' (falta el precio para cobrarlo así)');
+        }
         aviso('Listo, precios guardados. En un minuto se ven en la web.');
       } catch (err) {
         btn.disabled = false;
@@ -2500,7 +2555,11 @@ if (authed) {
   .pr-item__nom { font-weight: 600; color: var(--ink); display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; }
   .pr-item__nom small { font-weight: 400; color: var(--ink-soft); }
   .pr-pend { font-size: 0.72rem; font-weight: 700; padding: 0.12rem 0.5rem; border-radius: 999px; background: color-mix(in srgb, var(--clay) 18%, var(--white)); color: var(--clay-deep); }
-  .pr-campos { display: flex; gap: 0.8rem; }
+  .pr-campos { display: flex; flex-wrap: wrap; gap: 0.8rem; }
+  .pr-modo { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 0.4rem 1rem; }
+  .pr-modo select { font: inherit; font-size: 0.95rem; padding: 0.5rem 0.6rem; border: 1px solid var(--sand); border-radius: var(--radius-sm); background: var(--white); color: var(--ink); max-width: 100%; }
+  .pr-modo select:focus { border-color: var(--sage); outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--sage) 25%, transparent); }
+  .pr-modo__hoy { margin: 0 0 0.55rem; font-size: 0.85rem; color: var(--ink-soft); }
   .pr-campo { display: grid; gap: 0.2rem; font-size: 0.78rem; color: var(--ink-soft); }
   .pr-input { display: flex; align-items: center; gap: 0.3rem; padding: 0 0.6rem; border: 1px solid var(--sand); border-radius: var(--radius-sm); background: var(--white); }
   .pr-input:focus-within { border-color: var(--sage); box-shadow: 0 0 0 2px color-mix(in srgb, var(--sage) 25%, transparent); }
@@ -2515,9 +2574,11 @@ if (authed) {
   .pr-msg.is-error { color: var(--clay-deep); font-weight: 600; }
   .pr-barra .btn:disabled { opacity: 0.5; cursor: default; transform: none; }
   @media (max-width: 640px) {
-    .pr-item { grid-template-columns: 1fr; }
+    .pr-item { grid-template-columns: minmax(0, 1fr); }
     .pr-campos { gap: 0.6rem; }
-    .pr-campo { flex: 1; min-width: 0; }
+    .pr-modo select { width: 100%; }
+    .pr-campo { flex: 1 1 40%; min-width: 0; }
+    .pr-modo .pr-campo { flex-basis: 100%; }
     .pr-input input { width: 100%; min-width: 0; }
     .pr-barra .btn { flex: 1; justify-content: center; }
     .pr-msg { flex-basis: 100%; }

@@ -32,8 +32,8 @@ export type Tratamiento = {
   /** Valor del paquete de 6 sesiones, si existe. */
   paquete6?: Precio;
   /**
-   * Paquete de 12 sesiones (nov-2026, solo corporal). Vive en el código: todavía
-   * no se edita desde /admin → Precios.
+   * Paquete de 12 sesiones (nov-2026, solo corporal). Valor inicial y respaldo:
+   * el vigente lo carga Ceci en /admin → Precios.
    */
   paquete12?: number;
   /** Cómo se arman las sesiones del paquete (ej. "alternando ambos tratamientos"). */
@@ -42,7 +42,8 @@ export type Tratamiento = {
   duracion?: string;
   /**
    * Cómo se reserva desde la web con el cobro online prendido (src/lib/compras.ts
-   * → modoReserva). Sin definir = la regla general: los de varias sesiones
+   * → modoReserva). Valor de respaldo: Ceci lo elige en /admin → Precios y eso
+   * manda. Sin definir en ningún lado = la regla general: los de varias sesiones
    * (tienen paquete y valor por sesión) pagan el TRATAMIENTO COMPLETO; el resto,
    * seña. Para una excepción que defina Ceci:
    *   'total'  = tratamiento completo (paquete) + primera sesión con fecha
