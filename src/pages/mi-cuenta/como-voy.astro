@@ -129,9 +129,9 @@ const fecha = (f: string) =>
         const ok = document.getElementById('cv-ok')!;
         ok.textContent = errFotos
           ? `Le mandamos tu check-in a Ceci, pero una foto no se pudo subir: ${errFotos}`
-          : '¡Listo! Ceci lo va a leer. Lo ves en tu historial, en Mi registro.';
+          : '¡Listo! Ceci lo va a leer. Lo ves en tu historial, en Mi piel.';
         ok.hidden = false;
-        ok.insertAdjacentHTML('beforeend', ' <a href="/mi-cuenta/registro">Ir a Mi registro</a>');
+        ok.insertAdjacentHTML('beforeend', ' <a href="/mi-cuenta/registro">Ir a Mi piel</a>');
         ok.scrollIntoView({ behavior: 'smooth', block: 'center' });
       } catch (e) {
         alerta.textContent = (e as Error).message; alerta.hidden = false;

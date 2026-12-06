@@ -9,9 +9,13 @@ import { site, whatsappLink } from '../../data/site';
 import { portalActivo, respuestasSinLeer, ultimaSesion } from '../../lib/portal';
 import { ensurePortal } from '../../lib/db';
 import { DIAS_CHECKIN } from '../../data/registro';
+import EvolucionPiel from '../../components/cuenta/EvolucionPiel.astro';
+import { cursosDeFicha, ensureCursos, formacionActiva, progresoDeFicha } from '../../lib/cursos';
+import type { Curso } from '../../data/cursos';
 
 // "Mi cuenta": sin sesión, pide el email para mandar el link mágico; con
-// sesión, muestra sus turnos. Apagado hasta PERFIL_PACIENTES_ACTIVO=true.
+// sesión, el inicio: su próximo paso, sus tratamientos, sus turnos y cómo viene
+// su piel. Apagado hasta PERFIL_PACIENTES_ACTIVO=true.
 export const prerender = false;
 // Apagado: a la home. (Astro.rewrite('/404') da 500: la 404 es estática y esta ruta no.)
 if (!cuentaActiva()) return Astro.redirect('/');
@@ -27,19 +31,26 @@ if (p && soloCursos) return Astro.redirect('/mi-cuenta/cursos');
 let proximos: any[] = [];
 let anteriores: any[] = [];
 let tieneRegistro = false;
+let notas: { fecha: string; nota: number | null }[] = [];
 let planes: PlanPaciente[] = [];
 // Portal (dic-2026): respuesta nueva de Ceci y check-in de la última sesión.
 const conPortal = !soloCursos && portalActivo();
 let sinLeer = 0;
 let paraCheckin: { fecha: string } | null = null;
+// Formación: el curso que tiene a medio hacer, o la invitación a conocerlos.
+const conCursos = formacionActiva();
+let cursoEnCurso: { curso: Curso; hechos: number } | null = null;
+let tieneCursos = false;
+const hoy = hoyUY();
 if (p) {
   await vincularPendientes(sql); // reservas recientes que todavía no tienen ficha
-  const hoy = hoyUY();
   const turnos = await turnosDe(sql, p.id);
   proximos = turnos.filter((t) => t.fecha >= hoy).reverse();
   anteriores = turnos.filter((t) => t.fecha < hoy && t.estado === 'confirmada');
-  const r = (await sql`select 1 from registros_piel where paciente_id = ${p.id} limit 1`) as any[];
-  tieneRegistro = r.length > 0;
+  notas = p.registro_consentimiento_at
+    ? ((await sql`select fecha::text as fecha, nota from registros_piel where paciente_id = ${p.id} order by fecha limit 200`) as any[])
+    : [];
+  tieneRegistro = notas.length > 0;
   planes = await planesDePaciente(sql, p.id);
   if (conPortal) {
     await ensurePortal(sql);
@@ -48,21 +59,81 @@ if (p) {
     const limite = new Date(Date.parse(hoy + 'T12:00:00Z') - DIAS_CHECKIN * 86400000).toISOString().slice(0, 10);
     if (u && !u.respondida && u.fecha >= limite) paraCheckin = { fecha: u.fecha };
   }
+  if (conCursos) {
+    try {
+      await ensureCursos(sql);
+      const mios = await cursosDeFicha(sql, p.id);
+      const progreso = await progresoDeFicha(sql, p.id);
+      tieneCursos = mios.length > 0;
+      for (const { curso } of mios) {
+        const hechos = curso.clases.filter((c) => (progreso[curso.id] ?? []).includes(c.id)).length;
+        if (hechos < curso.clases.length) { cursoEnCurso = { curso, hechos }; break; }
+      }
+    } catch { /* sin la tarjeta de cursos: no rompe el inicio */ }
+  }
 }
 // Con un plan pago para agendar, "Agendar mi próxima sesión" va ahí (sin seña),
 // no a /reservar.
 const planParaAgendar = planes.find((x) => x.puedeAgendar) ?? null;
 
+const mayus = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const fecha = (f: string) =>
   new Date(f + 'T12:00:00Z').toLocaleDateString('es-UY', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const fechaCorta = (f: string) =>
   new Date(f + 'T12:00:00Z').toLocaleDateString('es-UY', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const diasHasta = (f: string) => Math.round((Date.parse(f + 'T12:00:00Z') - Date.parse(hoy + 'T12:00:00Z')) / 86400000);
+const cuando = (f: string) => {
+  const n = diasHasta(f);
+  return n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : n < 7 ? `En ${n} días` : n < 14 ? 'La semana que viene' : `En ${Math.round(n / 7)} semanas`;
+};
 const ESTADO: Record<string, [string, string]> = {
   confirmada: ['Confirmado', 'mc__chip--ok'],
   a_confirmar: ['A confirmar por Ceci', ''],
   pendiente_pago: ['Esperando la seña', ''],
 };
 const waTurno = whatsappLink('Hola Ceci! Te escribo por mi turno.');
+const lugar = (t: any) => (t.sede ? t.sede : 'Online');
+
+/**
+ * "Tu próximo paso": de todo lo que la paciente podría hacer, lo más urgente
+ * va primero y destacado; el resto queda en tarjetas comunes más abajo.
+ */
+type Paso = { id: string; sobre: string; titulo: string; texto?: string; cta: string; href: string };
+const pasos: Paso[] = [];
+const turnoCerca = proximos.find((t) => t.estado === 'confirmada' && diasHasta(t.fecha) <= 1);
+if (p) {
+  if (sinLeer > 0)
+    pasos.push({ id: 'respuesta', sobre: sinLeer === 1 ? 'Mensaje nuevo' : `${sinLeer} mensajes nuevos`, titulo: 'Ceci te respondió', cta: 'Leer la respuesta', href: '/mi-cuenta/mensajes' });
+  if (turnoCerca)
+    pasos.push({
+      id: 'turno', sobre: `${cuando(turnoCerca.fecha)}${turnoCerca.hora ? ` · ${turnoCerca.hora} h` : ''}`,
+      titulo: `${diasHasta(turnoCerca.fecha) === 0 ? 'Hoy' : 'Mañana'} te espera Ceci`,
+      texto: `${nombreConsulta(turnoCerca)} · ${lugar(turnoCerca)}`,
+      cta: 'Ver mi turno', href: '#turnos',
+    });
+  if (paraCheckin)
+    pasos.push({
+      id: 'checkin', sobre: 'Después de tu sesión', titulo: `¿Cómo venís desde el ${fecha(paraCheckin.fecha)}?`,
+      texto: 'Contale a Ceci cómo reaccionó tu piel y si pudiste seguir las indicaciones. Te lleva un par de minutos.',
+      cta: 'Contarle cómo voy', href: '/mi-cuenta/como-voy',
+    });
+  if (planParaAgendar)
+    pasos.push({
+      id: 'agendar', sobre: planParaAgendar.restantes === 1 ? 'Te queda 1 sesión' : `Te quedan ${planParaAgendar.restantes} sesiones`,
+      titulo: `Agendá tu próxima sesión de ${planParaAgendar.tratamiento}`,
+      texto: planParaAgendar.proxima_fecha ? `Ceci te sugirió volver cerca del ${fecha(planParaAgendar.proxima_fecha)}.` : undefined,
+      cta: 'Elegir día y hora', href: `/mi-cuenta/agendar?plan=${planParaAgendar.id}`,
+    });
+  if (!tieneRegistro)
+    pasos.push({
+      id: 'registro', sobre: 'Tu punto de partida', titulo: 'Completá tu registro de piel',
+      texto: 'Cómo sentís la piel y qué productos usás hoy. Con eso seguís tu evolución con Ceci.',
+      cta: 'Completar mi registro', href: '/mi-cuenta/registro',
+    });
+}
+const principal = pasos[0];
+// Agendar y el turno cercano ya tienen su tarjeta más abajo: no se repiten.
+const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno');
 ---
 
 <CuentaShell title="Mi cuenta" nombre={p?.nombre} activa="turnos" pacienteId={p?.id}>
@@ -87,44 +158,51 @@ const waTurno = whatsappLink('Hola Ceci! Te escribo por mi turno.');
     </div>
   ) : (
     <>
-      {sinLeer > 0 && (
-        <div class="mc__card">
-          <div class="mc__fila"><h3>Ceci te respondió</h3><span class="mc__chip mc__chip--nueva">{sinLeer === 1 ? 'Nuevo' : `${sinLeer} nuevos`}</span></div>
-          <div class="mc__acciones"><a class="btn btn--ghost" href="/mi-cuenta/mensajes">Leer la respuesta</a></div>
-        </div>
+      {principal && (
+        <section class="in-paso" aria-label="Tu próximo paso">
+          <span class="in-paso__sobre">{principal.sobre}</span>
+          <h2>{principal.titulo}</h2>
+          {principal.texto && <p>{principal.texto}</p>}
+          <a class="btn in-paso__btn" href={principal.href}>{principal.cta}</a>
+        </section>
       )}
-      {paraCheckin && (
-        <div class="mc__card mc__card--suave">
-          <h3>¿Cómo venís desde tu sesión del {fecha(paraCheckin.fecha)}?</h3>
-          <p class="mc__meta">Contale a Ceci cómo reaccionó tu piel y si pudiste seguir las indicaciones. Te lleva un par de minutos.</p>
-          <div class="mc__acciones"><a class="btn btn--primary" href="/mi-cuenta/como-voy">Contarle cómo voy</a></div>
+      {otros.map((x) => (
+        <div class="mc__card mc__card--suave in-otro">
+          <div>
+            <h3>{x.titulo}</h3>
+            {x.texto && <p class="mc__meta">{x.texto}</p>}
+          </div>
+          <a class="btn btn--ghost" href={x.href}>{x.cta}</a>
         </div>
-      )}
-      {!tieneRegistro && (
-        <div class="mc__card mc__card--suave">
-          <h3>Completá tu registro de piel</h3>
-          <p class="mc__meta">Cómo sentís la piel y qué productos usás hoy. Es el punto de partida para seguir tu evolución con Ceci.</p>
-          <div class="mc__acciones"><a class="btn btn--primary" href="/mi-cuenta/registro">Completar mi registro</a></div>
-        </div>
-      )}
+      ))}
 
       <PlanesCuenta planes={planes} />
 
-      <h2 class="mc__t">Próximos turnos</h2>
+      <h2 class="mc__t" id="turnos">Próximos turnos</h2>
       {proximos.length ? proximos.map((t) => (
-        <div class="mc__card">
-          <div class="mc__fila">
-            <h3>{nombreConsulta(t)}</h3>
-            <span class={`mc__chip ${ESTADO[t.estado]?.[1] ?? ''}`}>{ESTADO[t.estado]?.[0] ?? t.estado}</span>
+        <div class="mc__card in-turno">
+          <div class="in-turno__dia" aria-hidden="true">
+            <span>{new Date(t.fecha + 'T12:00:00Z').toLocaleDateString('es-UY', { month: 'short', timeZone: 'UTC' }).replace('.', '')}</span>
+            <strong>{Number(t.fecha.slice(8, 10))}</strong>
           </div>
-          <p class="mc__meta" style="text-transform:none">
-            <span style="text-transform:capitalize">{fecha(t.fecha)}</span>{t.hora ? ` · ${t.hora} h` : ''}{t.sede ? ` · ${t.sede}` : ' · Online'}
-          </p>
-          <div class="mc__acciones">
-            {t.estado === 'confirmada' && t.token_gestion && t.hora && (
-              <a class="btn btn--ghost" href={`/mi-turno?c=${t.token_gestion}`}>Cambiar el horario</a>
-            )}
-            <a class="mc__link" href={waTurno} target="_blank" rel="noopener">Escribirle a Ceci</a>
+          <div class="in-turno__info">
+            <div class="mc__fila">
+              <h3>{nombreConsulta(t)}</h3>
+              <span class={`mc__chip ${ESTADO[t.estado]?.[1] ?? ''}`}>{ESTADO[t.estado]?.[0] ?? t.estado}</span>
+            </div>
+            <p class="mc__meta">
+              {mayus(fecha(t.fecha))}{t.hora ? ` · ${t.hora} h` : ''} · {lugar(t)}
+            </p>
+            <p class="mc__meta in-turno__cuando">{cuando(t.fecha)}</p>
+            <div class="mc__acciones">
+              {t.estado === 'confirmada' && t.token_gestion && t.hora && (
+                <>
+                  <a class="btn btn--ghost" href={`/mi-turno?c=${t.token_gestion}`}>Cambiar el horario</a>
+                  <a class="mc__link" href={`/api/mi-turno-ics?c=${t.token_gestion}`}>Agregar a mi calendario</a>
+                </>
+              )}
+              <a class="mc__link" href={waTurno} target="_blank" rel="noopener">Escribirle a Ceci</a>
+            </div>
           </div>
         </div>
       )) : (
@@ -138,18 +216,61 @@ const waTurno = whatsappLink('Hola Ceci! Te escribo por mi turno.');
         <a class="btn btn--ghost" href="/reservar">Otra consulta</a>
       </div>
 
-      <h2 class="mc__t">Consultas anteriores</h2>
-      {anteriores.length ? (
-        <div class="mc__card">
-          {anteriores.map((t, i) => (
-            <div class="mc__fila" style={i ? 'border-top:1px solid var(--sand);padding-top:0.7rem;margin-top:0.7rem' : ''}>
-              <span>{nombreConsulta(t)}</span>
-              <span class="mc__meta">{fechaCorta(t.fecha)}{t.sede ? ` · ${t.sede}` : ''}</span>
+      {tieneRegistro && (
+        <>
+          <h2 class="mc__t">Mi piel</h2>
+          <div class="mc__card">
+            <EvolucionPiel registros={notas} sesiones={anteriores.map((t) => t.fecha)} compacto />
+            {notas.filter((n) => n.nota != null).length < 2 && (
+              <p class="mc__meta">Con tu próximo registro vas a ver acá cómo va cambiando tu piel.</p>
+            )}
+            <div class="mc__acciones">
+              <a class="btn btn--ghost" href="/mi-cuenta/registro#nuevo">Registrar cómo está hoy</a>
+              <a class="mc__link" href="/mi-cuenta/recomendaciones">Ver mi rutina</a>
             </div>
-          ))}
-        </div>
-      ) : (
-        <p class="mc__vacio">Todavía no hay consultas anteriores registradas.</p>
+          </div>
+        </>
+      )}
+
+      {conCursos && (cursoEnCurso ? (
+        <>
+          <h2 class="mc__t">Mi curso</h2>
+          <div class="mc__card">
+            <div class="mc__fila">
+              <h3>{cursoEnCurso.curso.titulo}</h3>
+              <span class="mc__chip">{cursoEnCurso.hechos} de {cursoEnCurso.curso.clases.length} módulos</span>
+            </div>
+            <div class="in-barra" aria-hidden="true"><span style={`transform:scaleX(${cursoEnCurso.hechos / cursoEnCurso.curso.clases.length})`}></span></div>
+            <div class="mc__acciones">
+              <a class="btn btn--ghost" href={`/mi-cuenta/cursos/${cursoEnCurso.curso.id}`}>{cursoEnCurso.hechos ? 'Seguir donde quedé' : 'Empezar el curso'}</a>
+            </div>
+          </div>
+        </>
+      ) : !tieneCursos && (
+        <>
+          <h2 class="mc__t">Para seguir en casa</h2>
+          <div class="mc__card mc__card--suave in-otro">
+            <div>
+              <h3>Cursos de Ceci</h3>
+              <p class="mc__meta">Aprendé a leer tu piel y a ordenar tu rutina con el mismo criterio del consultorio, a tu ritmo.</p>
+            </div>
+            <a class="btn btn--ghost" href="/formacion">Conocer los cursos</a>
+          </div>
+        </>
+      ))}
+
+      {anteriores.length > 0 && (
+        <details class="in-ant">
+          <summary>Consultas anteriores <span class="mc__chip">{anteriores.length}</span></summary>
+          <div class="mc__card">
+            {anteriores.map((t, i) => (
+              <div class="mc__fila" style={i ? 'border-top:1px solid var(--sand);padding-top:0.7rem;margin-top:0.7rem' : ''}>
+                <span>{nombreConsulta(t)}</span>
+                <span class="mc__meta">{fechaCorta(t.fecha)}{t.sede ? ` · ${t.sede}` : ''}</span>
+              </div>
+            ))}
+          </div>
+        </details>
       )}
       <p class="mc__sub" style="text-align:center;margin-top:1.4rem">¿Algún dato está mal? Escribile a Ceci al {site.contacto.whatsappDisplay}.</p>
     </>
@@ -194,3 +315,38 @@ const waTurno = whatsappLink('Hola Ceci! Te escribo por mi turno.');
     });
   }
 </script>
+
+<style>
+  /* "Tu próximo paso": la única pieza oscura de la pantalla, para que se lea primero. */
+  .in-paso {
+    background: var(--sage-deep); color: var(--cream); border-radius: var(--radius);
+    padding: 1.4rem 1.4rem 1.5rem; margin-bottom: 1rem;
+  }
+  .in-paso__sobre { display: block; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: color-mix(in srgb, var(--cream) 78%, var(--sage-deep)); margin-bottom: 0.5rem; }
+  .in-paso h2 { color: var(--cream); font-size: clamp(1.35rem, 5vw, 1.7rem); margin: 0; }
+  .in-paso p { color: color-mix(in srgb, var(--cream) 88%, var(--sage-deep)); font-size: 0.95rem; line-height: 1.55; margin: 0.5rem 0 0; }
+  .in-paso__btn { background: var(--cream); color: var(--ink); margin-top: 1.1rem; }
+  .in-paso__btn:hover { background: var(--white); }
+  .in-otro { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .in-otro > div { flex: 1 1 14rem; min-width: 0; }
+  .in-otro h3 { margin-bottom: 0.2rem; }
+  .in-turno { display: flex; gap: 1rem; align-items: flex-start; }
+  .in-turno__dia {
+    flex: 0 0 3.4rem; text-align: center; background: var(--cream-deep); border-radius: var(--radius-sm); padding: 0.45rem 0 0.5rem;
+  }
+  .in-turno__dia span { display: block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--clay-deep); }
+  .in-turno__dia strong { display: block; font-family: var(--font-serif); font-weight: 500; font-size: 1.6rem; line-height: 1.1; color: var(--ink); }
+  .in-turno__info { flex: 1; min-width: 0; }
+  .in-turno__cuando { color: var(--sage-deep); font-weight: 600; }
+  .in-barra { height: 6px; border-radius: 999px; background: var(--cream-deep); overflow: hidden; margin: 0.6rem 0 0.2rem; }
+  .in-barra span { display: block; height: 100%; background: var(--sage); transform-origin: left; }
+  .in-ant { margin-top: 1.8rem; }
+  .in-ant summary {
+    cursor: pointer; list-style: none; display: flex; align-items: center; gap: 0.6rem; min-height: 44px;
+    font-family: var(--font-serif); font-size: 1.3rem; color: var(--ink);
+  }
+  .in-ant summary::-webkit-details-marker { display: none; }
+  .in-ant summary::after { content: '+'; margin-left: auto; font-family: var(--font-sans); font-size: 1.4rem; color: var(--ink-soft); }
+  .in-ant[open] summary::after { content: '−'; }
+  .in-ant .mc__card { margin-top: 0.6rem; }
+</style>

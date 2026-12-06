@@ -34,17 +34,26 @@ if (pacienteId && portalActivo() && activa !== 'mensajes') {
 const primerNombre = nombre ? nombre.trim().split(/\s+/)[0] : null;
 // Pestañas según lo prendido: el perfil completo (turnos, registro,
 // recomendaciones) y/o Formación (Mis cursos).
+// Íconos de la barra del celular (trazo simple, heredan el color del texto).
+const ICONO: Record<string, string> = {
+  turnos: '<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+  registro: '<path d="M4 18c3-1 4-8 8-8s3 5 8 2"/><circle cx="12" cy="10" r="1.4"/><path d="M4 21h16"/>',
+  mensajes: '<path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>',
+  recomendaciones: '<path d="M7 4h10a1 1 0 0 1 1 1v15H6V5a1 1 0 0 1 1-1z"/><path d="m9 9 1.2 1.2L12.5 8M9 14l1.2 1.2 2.3-2.2M14.5 9.5H16M14.5 14.5H16"/>',
+  cursos: '<path d="M12 6c-2-1.3-4.5-1.5-8-1v13c3.5-.5 6-.3 8 1 2-1.3 4.5-1.5 8-1V5c-3.5-.5-6-.3-8 1z"/><path d="M12 6v13"/>',
+};
 const tabs = [
   ...(perfilActivo()
     ? [
-        { id: 'turnos', label: 'Mis turnos', href: '/mi-cuenta' },
-        { id: 'registro', label: 'Mi registro', href: '/mi-cuenta/registro' },
+        { id: 'turnos', label: 'Inicio', href: '/mi-cuenta' },
+        { id: 'registro', label: 'Mi piel', href: '/mi-cuenta/registro' },
         ...(portalActivo() ? [{ id: 'mensajes', label: 'Mensajes', href: '/mi-cuenta/mensajes' }] : []),
-        { id: 'recomendaciones', label: 'Recomendaciones', href: '/mi-cuenta/recomendaciones' },
+        { id: 'recomendaciones', label: 'Mi rutina', href: '/mi-cuenta/recomendaciones' },
       ]
     : []),
-  ...(formacionActiva() ? [{ id: 'cursos', label: 'Mis cursos', href: '/mi-cuenta/cursos' }] : []),
+  ...(formacionActiva() ? [{ id: 'cursos', label: perfilActivo() ? 'Cursos' : 'Mis cursos', href: '/mi-cuenta/cursos' }] : []),
 ];
+const conTabs = !!primerNombre && !sinSesion && tabs.length > 1;
 ---
 
 <Base title={title} description="Tu cuenta con Cecilia Gutiérrez · Cosmetología Médica." path="/mi-cuenta" noindex>
@@ -55,7 +64,7 @@ const tabs = [
         <span class="eyebrow">Mi cuenta</span>
         <h1>{encabezado ?? (primerNombre ? `Hola, ${primerNombre}` : 'Entrá a tu cuenta')}</h1>
       </header>
-      {primerNombre && !sinSesion && tabs.length > 1 && (
+      {conTabs && (
         <nav class="mc__tabs" aria-label="Secciones de tu cuenta">
           {tabs.map((t) => (
             <a href={t.href} aria-current={t.id === activa ? 'page' : undefined}>
@@ -72,6 +81,19 @@ const tabs = [
       )}
     </div>
   </main>
+  {conTabs && (
+    <nav class="mc__barra" aria-label="Tu cuenta">
+      {tabs.map((t) => (
+        <a href={t.href} aria-current={t.id === activa ? 'page' : undefined}>
+          <span class="mc__barra-ico">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ICONO[t.id]} />
+            {t.id === 'mensajes' && sinLeer > 0 && <i class="mc__barra-punto"><span class="sr-only">{sinLeer === 1 ? '1 respuesta nueva' : `${sinLeer} respuestas nuevas`}</span></i>}
+          </span>
+          <span>{t.label}</span>
+        </a>
+      ))}
+    </nav>
+  )}
   <Footer />
 </Base>
 
@@ -89,6 +111,30 @@ const tabs = [
   }
   .mc__tabs a[aria-current='page'] { color: var(--ink); border-bottom-color: var(--sage); }
   .mc__tabs a:hover { color: var(--ink); }
+  /* En el celular las secciones van en una barra fija abajo, como una app:
+     quedan a mano con el pulgar y no ocupan dos renglones arriba. */
+  .mc__barra { display: none; }
+  @media (max-width: 640px) {
+    .mc__tabs { display: none; }
+    .mc__head { margin-bottom: 1.2rem; }
+    .mc__barra {
+      display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+      background: color-mix(in srgb, var(--white) 94%, transparent);
+      -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+      border-top: 1px solid var(--sand);
+      padding: 0.3rem 0.25rem calc(0.3rem + env(safe-area-inset-bottom));
+    }
+    .mc__barra a {
+      flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 0.1rem; color: var(--ink-soft); font-size: 0.68rem; font-weight: 600;
+      letter-spacing: 0.01em; border-radius: 12px; text-decoration: none; white-space: nowrap;
+    }
+    .mc__barra a[aria-current='page'] { color: var(--sage-deep); }
+    .mc__barra a[aria-current='page'] .mc__barra-ico { background: color-mix(in srgb, var(--sage) 18%, var(--white)); }
+    .mc__barra-ico { position: relative; display: grid; place-items: center; width: 3rem; height: 1.75rem; border-radius: 999px; }
+    .mc__barra-punto { position: absolute; top: 0; right: 0.55rem; width: 9px; height: 9px; border-radius: 50%; background: var(--clay); border: 2px solid var(--white); }
+    body:has(.mc__barra) { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+  }
   .mc__card {
     background: var(--white); border: 1px solid var(--sand); border-radius: var(--radius);
     padding: 1.2rem 1.3rem; margin-bottom: 1rem; overflow-wrap: anywhere;

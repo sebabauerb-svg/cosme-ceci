@@ -3,6 +3,7 @@ import CuentaShell from '../../components/cuenta/CuentaShell.astro';
 import { getSql, ensurePerfil } from '../../lib/db';
 import { nombreConsulta, pacienteActual, perfilActivo, recomendacionesDe } from '../../lib/cuenta';
 import { ESTADOS_PLAN } from '../../data/ficha';
+import { PASOS } from '../../data/registro';
 
 // "Mis recomendaciones": las indicaciones para casa que Ceci deja en cada
 // consulta (el panel avisa que las ve la paciente) y su plan con el avance.
@@ -18,11 +19,80 @@ const p = await pacienteActual(sql, Astro.cookies);
 if (!p) return Astro.redirect('/mi-cuenta');
 const { indicaciones, planes } = await recomendacionesDe(sql, p.id);
 
+// "Mi rutina": los productos de su último registro (lo que ELLA dijo que usa),
+// ordenados por momento del día y por paso. No es una indicación de Ceci: las
+// indicaciones van aparte, arriba.
+type Prod = { momento: string | null; paso: string | null; producto: string };
+let productos: Prod[] = [];
+let rutinaFecha: string | null = null;
+if (p.registro_consentimiento_at) {
+  const r = (await sql`
+    select fecha::text as fecha, productos from registros_piel
+     where paciente_id = ${p.id} and jsonb_typeof(productos) = 'array' and jsonb_array_length(productos) > 0
+     order by fecha desc, created_at desc limit 1
+  `) as any[];
+  if (r[0]) { productos = r[0].productos as Prod[]; rutinaFecha = r[0].fecha; }
+}
+const orden = (a: Prod, b: Prod) => {
+  const i = (x: Prod) => { const n = (PASOS as readonly string[]).indexOf(x.paso ?? ''); return n < 0 ? 99 : n; };
+  return i(a) - i(b);
+};
+const de = (...momentos: string[]) => productos.filter((x) => momentos.includes(x.momento ?? '')).sort(orden);
+const rutina = [
+  { titulo: 'Mañana', items: de('Mañana', 'Mañana y noche') },
+  { titulo: 'Noche', items: de('Noche', 'Mañana y noche') },
+  { titulo: 'Algunas veces por semana', items: de('Algunas veces por semana') },
+  { titulo: 'Sin momento definido', items: productos.filter((x) => !x.momento).sort(orden) },
+].filter((g) => g.items.length);
+const ultima = indicaciones[0] ?? null;
+const historial = indicaciones.slice(1);
+
 const fecha = (f: string) =>
   new Date(f + 'T12:00:00Z').toLocaleDateString('es-UY', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 ---
 
-<CuentaShell title="Mis recomendaciones" nombre={p.nombre} activa="recomendaciones" pacienteId={p.id}>
+<CuentaShell title="Mi rutina" nombre={p.nombre} activa="recomendaciones" pacienteId={p.id}>
+  <h2 class="mc__t">Lo último que te indicó Ceci</h2>
+  {ultima ? (
+    <article class="mc__card ru-ultima">
+      <div class="mc__fila">
+        <h3>{nombreConsulta(ultima)}</h3>
+        <span class="mc__meta">{ultima.fecha ? fecha(ultima.fecha) : ''}</span>
+      </div>
+      <p class="mc__pre">{ultima.indicaciones}</p>
+      {ultima.proxima_fecha && <p class="mc__meta" style="margin-top:0.6rem">Próxima consulta sugerida: <strong>{fecha(ultima.proxima_fecha)}</strong></p>}
+    </article>
+  ) : (
+    <p class="mc__vacio">Todavía no hay indicaciones cargadas. Después de tu próxima consulta, Ceci te deja acá lo que tenés que hacer en casa.</p>
+  )}
+
+  <h2 class="mc__t">Mi rutina de hoy</h2>
+  {rutina.length ? (
+    <>
+      <p class="mc__sub">Los productos que anotaste en tu registro del {fecha(rutinaFecha!)}. Si cambió algo, <a href="/mi-cuenta/registro#nuevo">actualizá tu registro</a>.</p>
+      <div class="ru-grid">
+        {rutina.map((g) => (
+          <section class="mc__card ru-momento">
+            <h3>{g.titulo}</h3>
+            <ol>
+              {g.items.map((x) => (
+                <li><span class="ru-paso">{x.paso ?? 'Producto'}</span><span>{x.producto}</span></li>
+              ))}
+            </ol>
+          </section>
+        ))}
+      </div>
+      <div class="mc__acciones ru-imprimir" style="justify-content:center;margin-top:0.2rem">
+        <button type="button" class="mc__link" id="ru-print">Imprimir mi rutina</button>
+      </div>
+    </>
+  ) : (
+    <div class="mc__card mc__card--suave">
+      <p class="mc__meta">Anotá en tu registro los productos que usás y acá los ves ordenados por mañana y noche, para tenerlos a mano.</p>
+      <div class="mc__acciones"><a class="btn btn--ghost" href="/mi-cuenta/registro#nuevo">Anotar mis productos</a></div>
+    </div>
+  )}
+
   {planes.length > 0 && (
     <>
       <h2 class="mc__t">Tu tratamiento</h2>
@@ -45,19 +115,44 @@ const fecha = (f: string) =>
     </>
   )}
 
-  <h2 class="mc__t">Indicaciones para casa</h2>
-  <p class="mc__sub">Lo que Ceci te recomendó en cada consulta. La más reciente, arriba.</p>
-  {indicaciones.length ? indicaciones.map((r, i) => (
-    <article class={`mc__card ${i === 0 ? '' : 'mc__card--suave'}`}>
-      <div class="mc__fila">
-        <h3>{nombreConsulta(r)}</h3>
-        <span class="mc__meta">{r.fecha ? fecha(r.fecha) : ''}</span>
-      </div>
-      <p class="mc__pre">{r.indicaciones}</p>
-      {r.proxima_fecha && i === 0 && <p class="mc__meta" style="margin-top:0.6rem">Próxima consulta sugerida: <strong>{fecha(r.proxima_fecha)}</strong></p>}
-    </article>
-  )) : (
-    <p class="mc__vacio">Todavía no hay indicaciones cargadas. Después de tu próxima consulta, Ceci te deja acá lo que tenés que hacer en casa.</p>
+  {historial.length > 0 && (
+    <>
+      <h2 class="mc__t">Indicaciones anteriores</h2>
+      {historial.map((r) => (
+        <article class="mc__card mc__card--suave">
+          <div class="mc__fila">
+            <h3>{nombreConsulta(r)}</h3>
+            <span class="mc__meta">{r.fecha ? fecha(r.fecha) : ''}</span>
+          </div>
+          <p class="mc__pre">{r.indicaciones}</p>
+        </article>
+      ))}
+    </>
   )}
   <p class="mc__sub" style="text-align:center;margin-top:1.4rem">¿Dudas con alguna indicación? Consultalo con Ceci antes de cambiar tu rutina.</p>
 </CuentaShell>
+
+<script>
+  document.getElementById('ru-print')?.addEventListener('click', () => window.print());
+</script>
+
+<style is:global>
+  .ru-ultima { border-color: var(--sage); border-width: 1.5px; }
+  .ru-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+  .ru-grid .mc__card { margin-bottom: 0; }
+  .ru-momento ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.55rem; counter-reset: paso; }
+  .ru-momento li { display: grid; grid-template-columns: 1.7rem 1fr; column-gap: 0.6rem; counter-increment: paso; line-height: 1.4; }
+  .ru-momento li::before {
+    content: counter(paso); grid-row: 1 / span 2; width: 1.7rem; height: 1.7rem; border-radius: 50%;
+    background: var(--cream-deep); color: var(--sage-deep); font-weight: 600; font-size: 0.82rem; display: grid; place-items: center;
+  }
+  .ru-paso { font-size: 0.74rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+  .ru-momento li span:last-child { color: var(--ink); font-size: 0.98rem; }
+  .ru-grid + .ru-imprimir { margin-bottom: 0.4rem; }
+  @media print {
+    header, footer, .mc__tabs, .mc__barra, .mc__salir, .ru-imprimir, .skip-link { display: none !important; }
+    body { background: #fff; padding: 0 !important; }
+    .section { padding-block: 0; }
+    .mc__card { break-inside: avoid; }
+  }
+</style>
