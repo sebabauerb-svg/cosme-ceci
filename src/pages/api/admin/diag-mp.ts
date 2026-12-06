@@ -78,7 +78,7 @@ export const GET: APIRoute = async ({ cookies, request }) => {
   // Cuotas: qué le ofrece MP a quien paga con tarjeta de crédito, para un monto
   // (?monto=13200 por defecto, un paquete de 6). Sirve para saber si "no salen
   // las cuotas" es de la cuenta de Ceci o de la tarjeta/emisor. El sitio igual
-  // topea en 3 (MAX_CUOTAS) y la seña va en 1 pago.
+  // topea en 6 (MAX_CUOTAS) y la seña va en 1 pago.
   if (token) diag.cuotas = await diagCuotas(token, new URL(request.url).searchParams.get('monto'));
 
   return new Response(JSON.stringify({ ok: true, diag }, null, 2), {
