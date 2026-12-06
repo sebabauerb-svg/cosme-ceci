@@ -1,7 +1,8 @@
 ---
 import CuentaShell from '../../components/cuenta/CuentaShell.astro';
 import { getSql, ensurePortal } from '../../lib/db';
-import { portalActivo } from '../../lib/portal';
+import { portalActivo, ultimaSesion } from '../../lib/portal';
+import { DIAS_CHECKIN } from '../../data/registro';
 import { pacienteActual, perfilActivo, registrosDe } from '../../lib/cuenta';
 import EvolucionPiel from '../../components/cuenta/EvolucionPiel.astro';
 import { hoyUY } from '../../lib/pacientes';
@@ -24,6 +25,13 @@ const registros = consintio ? await registrosDe(sql, p.id) : [];
 // El último registro completo (los check-ins del portal no traen productos ni objetivos).
 const ultimo = registros.find((r) => r.tipo !== 'checkin') ?? null;
 const conPortal = portalActivo();
+// La invitación al check-in, solo si su última sesión es reciente y todavía no la contó.
+let checkinPendiente = false;
+if (conPortal && consintio) {
+  const u = await ultimaSesion(sql, p.id);
+  const limite = new Date(Date.parse(hoyUY() + 'T12:00:00Z') - DIAS_CHECKIN * 86400000).toISOString().slice(0, 10);
+  checkinPendiente = !!u && !u.respondida && u.fecha >= limite;
+}
 // Sesiones hechas, para marcarlas en el gráfico de evolución.
 const sesiones = consintio
   ? ((await sql`select fecha::text as fecha from reservas where paciente_id = ${p.id} and estado = 'confirmada' and fecha is not null and fecha <= ${hoyUY()}::date`) as any[]).map((r) => r.fecha)
@@ -53,7 +61,7 @@ const fechaCorta = (f: string) =>
   ) : (
     <>
       <div id="rg-ok" class="mc__ok" role="status" hidden>¡Listo! Guardamos tu registro de hoy. Ceci lo va a ver antes de tu próxima consulta.</div>
-      {conPortal && (
+      {checkinPendiente && (
         <div class="mc__card mc__card--suave">
           <h3>¿Cómo venís desde tu última sesión?</h3>
           <p class="mc__meta">Un check-in corto: cómo sentís la piel, si notaste algo y si pudiste seguir las indicaciones. Podés sumar fotos.</p>

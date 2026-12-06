@@ -210,17 +210,20 @@ export async function pendientesPortal(sql: any) {
     ), g as (
       select paciente_id, count(*)::int as registros, min(created_at) as desde,
              bool_or(tipo = 'checkin' and exists (select 1 from unnest(coalesce(reacciones, '{}')) x where x <> ${SIN_REACCION})) as reaccion,
-             (array_agg(coalesce(reacciones, '{}') order by created_at desc))[1] as ult_reacciones,
-             (array_agg(nota order by created_at desc))[1] as ult_nota
+             (array_agg(id order by created_at desc))[1] as ult_id
         from registros_piel where visto_at is null
        group by paciente_id
     )
+    -- Las reacciones del último registro van por id: array_agg de arrays de
+    -- distinto largo (un registro sin reacciones y un check-in con una) falla
+    -- en Postgres con "cannot accumulate arrays of different dimensionality".
     select p.id, p.nombre, coalesce(m.mensajes, 0) as mensajes, coalesce(g.registros, 0) as registros,
-           coalesce(g.reaccion, false) as reaccion, m.ultimo, g.ult_reacciones, g.ult_nota,
+           coalesce(g.reaccion, false) as reaccion, m.ultimo, coalesce(u.reacciones, '{}') as ult_reacciones, u.nota as ult_nota,
            least(m.desde, g.desde) as desde
       from pacientes p
       left join m on m.paciente_id = p.id
       left join g on g.paciente_id = p.id
+      left join registros_piel u on u.id = g.ult_id
      where m.paciente_id is not null or g.paciente_id is not null
      order by coalesce(g.reaccion, false) desc, least(m.desde, g.desde) asc
      limit 50

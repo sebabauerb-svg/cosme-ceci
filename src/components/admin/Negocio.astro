@@ -27,7 +27,7 @@
     };
     type Mes = {
       mes: string; consultorio: number; online: number; planes: number; cursos: number; usd: number; total: number;
-      turnos: number; nuevas: number; vuelven: number; cursosVendidos: number; suscriptas: number; enCurso: boolean;
+      turnos: number; sinMonto: number; nuevas: number; vuelven: number; cursosVendidos: number; suscriptas: number; enCurso: boolean;
     };
     const CANALES: { id: 'consultorio' | 'online' | 'planes' | 'cursos'; nombre: string; ayuda: string }[] = [
       { id: 'consultorio', nombre: 'Consultorio', ayuda: 'Consultas y tratamientos en camilla' },
@@ -88,6 +88,7 @@
             </li>`;
           }).join('')}
         </ul>
+        ${m.sinMonto ? `<p class="ng-falta"><strong>${m.sinMonto} ${m.sinMonto === 1 ? 'turno atendido no tiene' : 'turnos atendidos no tienen'} monto cargado</strong> y ${m.sinMonto === 1 ? 'cuenta' : 'cuentan'} como $0. Suelen ser los que marcaste a mano. Para que el resumen sea real, cargá el total de cada turno al atenderlo, en Agenda → Turnos (con “Días pasados” ves las últimas dos semanas).</p>` : ''}
         <p class="ng-clave">${m.total
           ? (sinAgenda > 0
             ? `<strong>${Math.round((sinAgenda / m.total) * 100)}% de lo del mes entró sin que estuvieras atendiendo</strong> (cursos). Cada alumna nueva suma sin ocupar un turno.`
@@ -163,6 +164,8 @@
   .ng-canal.is-libre .ng-canal__b i { background: var(--clay); }
   .ng-clave { margin: 1rem 0 0; padding: 0.8rem 0.95rem; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--clay) 8%, var(--cream)); font-size: 0.9rem; line-height: 1.55; color: var(--ink-soft); }
   .ng-clave strong { color: var(--ink); }
+  .ng-falta { margin: 0.8rem 0 0; padding: 0.75rem 0.95rem; border-radius: var(--radius-sm); border: 1px solid var(--sand); background: var(--white); font-size: 0.88rem; line-height: 1.55; color: var(--ink-soft); }
+  .ng-falta strong { color: var(--ink); }
   .ng-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; }
   .ng-kpis > div { border: 1px solid var(--sand); border-radius: var(--radius-sm); padding: 0.75rem 0.85rem; display: grid; gap: 0.1rem; background: var(--white); }
   .ng-kpis strong { font-family: var(--font-serif); font-weight: 500; font-size: 1.6rem; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }

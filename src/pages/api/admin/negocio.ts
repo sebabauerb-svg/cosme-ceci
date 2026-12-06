@@ -49,7 +49,7 @@ export const GET: APIRoute = async ({ url, cookies }) => {
       claves.push(d.toISOString().slice(0, 7));
     }
     const desde = claves[0] + '-01';
-    const vacio = () => ({ consultorio: 0, online: 0, planes: 0, cursos: 0, usd: 0, turnos: 0, nuevas: 0, vuelven: 0, cursosVendidos: 0, suscriptas: 0 });
+    const vacio = () => ({ consultorio: 0, online: 0, planes: 0, cursos: 0, usd: 0, turnos: 0, sinMonto: 0, nuevas: 0, vuelven: 0, cursosVendidos: 0, suscriptas: 0 });
     const porMes: Record<string, ReturnType<typeof vacio>> = Object.fromEntries(claves.map((k) => [k, vacio()]));
 
     // --- Turnos atendidos (sin las compras online, que van aparte) ---
@@ -60,7 +60,8 @@ export const GET: APIRoute = async ({ url, cookies }) => {
              count(*)::int as n,
              coalesce(sum(total_acordado), 0)::float as acordado,
              count(*) filter (where total_acordado is null)::int as sin_total,
-             coalesce(sum(sena_pagada) filter (where total_acordado is null), 0)::float as senas
+             coalesce(sum(sena_pagada) filter (where total_acordado is null), 0)::float as senas,
+             count(*) filter (where total_acordado is null and coalesce(sena_pagada, 0) = 0)::int as sin_nada
         from reservas
        where estado = 'confirmada' and fecha is not null and producto is null
          and fecha >= ${desde}::date and fecha <= ${hoy}::date
@@ -72,6 +73,9 @@ export const GET: APIRoute = async ({ url, cookies }) => {
       m.turnos += t.n;
       if (t.prepago) continue;
       const lista = precioModalidad(precios, t.modalidad);
+      // Sin total, sin precio de lista (ej. las que Ceci carga a mano) y sin seña: valen $0
+      // en el estimado. Se cuentan para avisarle en el panel.
+      if (lista == null) m.sinMonto += t.sin_nada;
       const monto = t.acordado + (lista != null ? lista * t.sin_total : t.senas);
       m[EN_VIVO_ONLINE.has(t.modalidad) ? 'online' : 'consultorio'] += monto;
     }

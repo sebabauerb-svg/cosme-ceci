@@ -32,7 +32,7 @@ if (p && soloCursos) return Astro.redirect('/mi-cuenta/cursos');
 let proximos: any[] = [];
 let anteriores: any[] = [];
 let tieneRegistro = false;
-let notas: { fecha: string; nota: number | null }[] = [];
+let notas: { fecha: string; nota: number | null; created_at: string | null }[] = [];
 let planes: PlanPaciente[] = [];
 // Portal (dic-2026): respuesta nueva de Ceci y check-in de la última sesión.
 const conPortal = !soloCursos && portalActivo();
@@ -51,7 +51,7 @@ if (p) {
   proximos = turnos.filter((t) => t.fecha >= hoy).reverse();
   anteriores = turnos.filter((t) => t.fecha < hoy && t.estado === 'confirmada');
   notas = p.registro_consentimiento_at
-    ? ((await sql`select fecha::text as fecha, nota from registros_piel where paciente_id = ${p.id} order by fecha limit 200`) as any[])
+    ? ((await sql`select fecha::text as fecha, nota, created_at::text as created_at from registros_piel where paciente_id = ${p.id} order by fecha, created_at limit 200`) as any[])
     : [];
   tieneRegistro = notas.length > 0;
   planes = await planesDePaciente(sql, p.id);
@@ -228,7 +228,7 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
           <h2 class="mc__t">Mi piel</h2>
           <div class="mc__card">
             <EvolucionPiel registros={notas} sesiones={anteriores.map((t) => t.fecha)} compacto />
-            {notas.filter((n) => n.nota != null).length < 2 && (
+            {new Set(notas.filter((n) => n.nota != null).map((n) => n.fecha)).size < 2 && (
               <p class="mc__meta">Con tu próximo registro vas a ver acá cómo va cambiando tu piel.</p>
             )}
             <div class="mc__acciones">

@@ -10,7 +10,7 @@
 import { NOTAS } from '../../data/registro';
 
 interface Props {
-  registros: { fecha: string; nota: number | null }[];
+  registros: { fecha: string; nota: number | null; created_at?: string | Date | null }[];
   /** Fechas (YYYY-MM-DD) de las sesiones hechas, para marcarlas en el eje. */
   sesiones?: string[];
   /** Versión corta para el inicio: sin título propio ni leyenda larga. */
@@ -18,12 +18,18 @@ interface Props {
 }
 const { registros, sesiones = [], compacto = false } = Astro.props;
 
-const puntos = registros
-  .filter((r) => r.nota != null && r.nota >= 1 && r.nota <= 5)
-  .map((r) => ({ fecha: r.fecha, nota: r.nota as number, t: Date.parse(r.fecha + 'T12:00:00Z') }))
-  .sort((a, b) => a.t - b.t);
+// Un punto por día: si registró más de una vez el mismo día (registro + check-in),
+// vale la última nota de ese día. Ordenado por fecha y, dentro del día, por hora.
+const ms = (v: unknown) => (v ? Date.parse(String(v)) || 0 : 0);
+const porDia = new Map<string, { fecha: string; nota: number; t: number; h: number }>();
+for (const r of registros) {
+  if (r.nota == null || r.nota < 1 || r.nota > 5) continue;
+  const h = ms(r.created_at);
+  const prev = porDia.get(r.fecha);
+  if (!prev || h >= prev.h) porDia.set(r.fecha, { fecha: r.fecha, nota: r.nota, t: Date.parse(r.fecha + 'T12:00:00Z'), h });
+}
+const puntos = [...porDia.values()].sort((a, b) => a.t - b.t);
 
-// R deja lugar a las palabras de la escala, para que no pisen la línea.
 const W = 320, H = 150, L = 8, R = 66, T = 12, B = 30;
 const t0 = puntos[0]?.t ?? 0;
 const t1 = puntos[puntos.length - 1]?.t ?? 1;

@@ -68,7 +68,8 @@ function puedeCambiar(r: any): { ok: boolean; motivo?: string } {
 function vista(r: any) {
   return {
     nombre: String(r.nombre || '').trim().split(/\s+/)[0],
-    modalidad: NOMBRE_MODALIDAD[r.modalidad] ?? r.modalidad,
+    // Una reserva cargada a mano por Ceci la ve la paciente como "Consulta".
+    modalidad: r.modalidad === 'manual' ? 'Consulta' : (NOMBRE_MODALIDAD[r.modalidad] ?? r.modalidad),
     sede: r.sede || null,
     fecha: r.fecha,
     fechaLarga: fechaLarga(r.fecha),

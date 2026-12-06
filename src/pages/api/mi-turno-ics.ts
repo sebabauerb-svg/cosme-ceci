@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getSql, ensureGestion } from '../../lib/db';
-import { NOMBRE_MODALIDAD, urlSitio } from '../../lib/reprogramar';
+import { urlSitio } from '../../lib/reprogramar';
+import { nombreConsulta } from '../../lib/cuenta';
 import { sedeConDireccion } from '../../data/sedes';
 import { site } from '../../data/site';
 
@@ -26,9 +27,11 @@ export const GET: APIRoute = async ({ url }) => {
     const sql = getSql();
     await ensureGestion(sql);
     const rows = (await sql`
-      select r.id, r.modalidad, coalesce(s.nombre, '') as sede, r.fecha::text as fecha,
+      select r.id, r.modalidad, r.tratamientos, r.notas, pl.tratamiento as plan_tratamiento,
+             coalesce(s.nombre, '') as sede, r.fecha::text as fecha,
              to_char(r.hora,'HH24:MI') as hora, coalesce(r.duracion_min, 60) as duracion
         from reservas r left join sedes s on s.id = r.sede_id
+        left join planes pl on pl.id = r.plan_id
        where r.token_gestion = ${c} and r.estado = 'confirmada' and r.fecha is not null and r.hora is not null
     `) as any[];
     const r = rows[0];
@@ -37,7 +40,8 @@ export const GET: APIRoute = async ({ url }) => {
     // Uruguay es UTC-3 todo el año (sin horario de verano).
     const inicio = new Date(`${r.fecha}T${r.hora}:00-03:00`);
     const fin = new Date(inicio.getTime() + Number(r.duracion) * 60000);
-    const titulo = `${NOMBRE_MODALIDAD[r.modalidad] ?? 'Consulta'} con ${site.profesional.nombre}`;
+    // Mismo nombre que ve en Mi cuenta: una reserva cargada a mano es "Consulta", no "Reserva manual".
+    const titulo = `${nombreConsulta(r)} con ${site.profesional.nombre}`;
     const lugar = r.sede ? sedeConDireccion(r.sede) ?? r.sede : 'Online (videollamada)';
     const link = `${urlSitio()}/mi-turno?c=${c}`;
     const ics = [
