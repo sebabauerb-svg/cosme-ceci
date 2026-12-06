@@ -14,6 +14,8 @@ import { GALERIA, rutaFoto } from '../data/galeria-newsletter';
 import Pacientes from '../components/admin/Pacientes.astro';
 import Alumnas from '../components/admin/Alumnas.astro';
 import CursosEditor from '../components/admin/CursosEditor.astro';
+import TestimoniosAdmin from '../components/admin/Testimonios.astro';
+import Negocio from '../components/admin/Negocio.astro';
 import { formacionActiva } from '../lib/cursos';
 import { perfilActivo } from '../lib/cuenta';
 import { avisosPortalActivos, portalActivo } from '../lib/portal';
@@ -45,11 +47,13 @@ const SECCIONES: Seccion[] = [
   { id: 'cobros', nombre: 'Cobros', titulo: 'Cobros', contador: 'confirmar', vistas: [
     { id: 'reservas', nombre: 'Por confirmar', contador: 'confirmar' },
     { id: 'compras', nombre: 'Compras' },
+    { id: 'negocio', nombre: 'Resumen' },
   ] },
   { id: 'contenido', nombre: 'Contenido', titulo: 'Contenido', vistas: [
     { id: 'novedades', nombre: 'Novedades' },
     { id: 'newsletter', nombre: 'Newsletter' },
     { id: 'formacion', nombre: 'Cursos' },
+    { id: 'testimonios', nombre: 'Testimonios', contador: 'testimonios' },
   ] },
   { id: 'ajustes', nombre: 'Ajustes', titulo: 'Precios y ajustes', vistas: [
     { id: 'precios', nombre: 'Precios' },
@@ -480,6 +484,8 @@ if (authed) {
 
           {formacionActiva() && <Alumnas />}
           <CursosEditor />
+          <TestimoniosAdmin />
+          <Negocio />
 
           <section class="card" data-tab="novedades">
             <div class="card__head">
@@ -829,6 +835,7 @@ if (authed) {
       cuentas[clave] = n;
       pintar('confirmar', cuentas.confirmar);
       pintar('portal', cuentas.portal);
+      pintar('testimonios', cuentas.testimonios ?? 0);
       pintar('hoy', cuentas.confirmar + cuentas.recordar + cuentas.portal);
     };
   })();
@@ -3067,6 +3074,11 @@ if (authed) {
   .muted { color: var(--ink-soft); font-size: 0.9rem; margin: 0.3rem 0 0; line-height: 1.6; }
   .card { margin-bottom: 2rem; }
   .card h2 { font-size: 1.4rem; margin-bottom: 0.2rem; }
+  /* Las tarjetas que viven en componentes (Alumnas, Cursos, Testimonios, Resumen)
+     no reciben los estilos scoped de esta página: mismo título y bajada para todas. */
+  :global(.card[data-tab] > h2) { font-size: 1.4rem; margin-bottom: 0.2rem; }
+  :global(.card[data-tab] > .muted) { color: var(--ink-soft); font-size: 0.9rem; margin: 0.3rem 0 0; line-height: 1.6; }
+  :global(.card[data-tab]) { margin-bottom: 2rem; }
 
   /* Tabs de sede — segmented control */
   .sedes-tabs { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; margin: 1.3rem 0 1.5rem; padding: 0.3rem; background: var(--cream-deep); border-radius: var(--radius); }

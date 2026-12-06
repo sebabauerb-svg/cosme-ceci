@@ -1,0 +1,109 @@
+---
+/**
+ * /admin → Contenido → Testimonios: lo que cada paciente escribió y autorizó
+ * desde Mi cuenta. Ceci aprueba o no; el texto no se edita (son sus palabras).
+ * Con 3 aprobados, la home deja los de ejemplo y muestra los reales.
+ * Datos: /api/admin/testimonios. Lógica: src/lib/testimonios.ts.
+ */
+---
+
+<section class="card" data-tab="testimonios">
+  <h2>Testimonios</h2>
+  <p class="muted">Lo que tus pacientes escribieron desde Mi cuenta, con su autorización para publicarlo. Nada aparece en la web hasta que lo aprobás.</p>
+  <div id="ts-estado" class="ts-estado" role="status"></div>
+  <div class="ts-guia">
+    <strong>Antes de aprobar</strong>
+    <span>Que hable de la atención, el trato o lo que aprendió. Si promete una cura o un resultado seguro (“me curó”, “resultado garantizado”), mejor no publicarlo.</span>
+  </div>
+  <div id="ts-lista"><div class="esq"><i></i><i></i><i></i></div></div>
+</section>
+
+<script>
+  (() => {
+    const lista = document.getElementById('ts-lista');
+    if (!lista) return;
+    const estadoEl = document.getElementById('ts-estado')!;
+    const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-UY', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Montevideo' });
+    type T = { id: string; texto: string; firma: string; ciudad: string | null; estado: string; created_at: string; paciente: string | null; paciente_id: string | null };
+    let filas: T[] = [];
+    let minimo = 3;
+    const CHIP: Record<string, [string, string]> = {
+      pendiente: ['Para leer', 'chip--warn'], aprobado: ['Aprobado', 'chip--ok'], rechazado: ['No publicado', ''],
+    };
+
+    function pintar() {
+      const aprobados = filas.filter((f) => f.estado === 'aprobado').length;
+      const pendientes = filas.filter((f) => f.estado === 'pendiente').length;
+      (window as any).cgCuenta?.('testimonios', pendientes);
+      estadoEl.innerHTML = aprobados >= minimo
+        ? `<span class="chip chip--ok">En la web</span> La página de inicio muestra tus testimonios reales (los ${Math.min(aprobados, 4)} últimos aprobados).`
+        : `<span class="chip chip--warn">Todavía no</span> La página de inicio sigue mostrando los testimonios de ejemplo. Con <strong>${minimo} aprobados</strong> pasan a verse los reales (llevás ${aprobados}).`;
+      if (!filas.length) {
+        lista!.innerHTML = '<div class="vacio"><strong>Todavía nadie escribió</strong><span>Tus pacientes ven la invitación en su cuenta después de la primera consulta. También podés pedírselo vos: “entrá a tu cuenta y contá tu experiencia”.</span></div>';
+        return;
+      }
+      lista!.innerHTML = `<ul class="ts-lista">${filas.map((f) => `
+        <li class="ts-it" data-id="${esc(f.id)}">
+          <div class="ts-it__cab">
+            <span class="chip ${CHIP[f.estado]?.[1] ?? ''}">${CHIP[f.estado]?.[0] ?? esc(f.estado)}</span>
+            <span class="ts-it__meta">${fecha(f.created_at)}${f.paciente ? ` · ficha: ${f.paciente_id ? `<button type="button" class="enlace" data-ficha="${esc(f.paciente_id)}">${esc(f.paciente)}</button>` : esc(f.paciente)}` : ''}</span>
+          </div>
+          <blockquote>${esc(f.texto)}</blockquote>
+          <p class="ts-it__firma">Firma: <strong>${esc(f.firma)}</strong>${f.ciudad && f.ciudad !== 'Otra ciudad' ? ` · ${esc(f.ciudad)}` : ''}</p>
+          <div class="ts-it__acc">
+            ${f.estado !== 'aprobado' ? '<button type="button" class="btn btn--primary btn--sm" data-acc="aprobar">Aprobar y publicar</button>' : ''}
+            ${f.estado === 'aprobado' ? '<button type="button" class="gs-rec" data-acc="pendiente">Sacar de la web</button>' : ''}
+            ${f.estado === 'pendiente' ? '<button type="button" class="gs-rec" data-acc="rechazar">No publicar</button>' : ''}
+          </div>
+        </li>`).join('')}</ul>`;
+    }
+
+    async function cargar() {
+      try {
+        const res = await fetch('/api/admin/testimonios');
+        if (res.status === 401) throw new Error('Tu sesión expiró. Recargá la página e ingresá de nuevo.');
+        const d = await res.json();
+        if (!d.ok) throw new Error(d.error || 'No se pudo leer la lista.');
+        filas = d.testimonios; minimo = d.minimo;
+        pintar();
+      } catch (err) { lista!.innerHTML = `<p class="ag-vacia">${esc((err as Error).message)}</p>`; }
+    }
+    // Carga al abrir el panel (es una lista corta) para que el contador de
+    // "para leer" se vea en Contenido sin tener que entrar.
+    cargar();
+
+    lista.addEventListener('click', async (ev) => {
+      const el = ev.target as HTMLElement;
+      const ficha = el.closest<HTMLElement>('[data-ficha]')?.dataset.ficha;
+      if (ficha) { (window as any).cgAbrirFicha?.(ficha); return; }
+      const btn = el.closest<HTMLButtonElement>('[data-acc]');
+      const id = el.closest<HTMLElement>('.ts-it')?.dataset.id;
+      if (!btn || !id) return;
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/admin/testimonios', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accion: btn.dataset.acc, id }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) throw new Error(d.error || 'No se pudo guardar.');
+      } catch (err) { alert((err as Error).message); }
+      await cargar();
+    });
+  })();
+</script>
+
+<style is:global>
+  .ts-estado { margin: 1rem 0 0.8rem; font-size: 0.92rem; line-height: 1.6; color: var(--ink-soft); }
+  .ts-estado .chip { margin-right: 0.4rem; }
+  .ts-guia { display: grid; gap: 0.15rem; background: var(--cream); border: 1px solid var(--sand); border-radius: var(--radius-sm); padding: 0.75rem 0.9rem; font-size: 0.88rem; line-height: 1.5; color: var(--ink-soft); margin-bottom: 1.2rem; }
+  .ts-guia strong { color: var(--ink); }
+  .ts-lista { list-style: none; margin: 0; padding: 0; }
+  .ts-it { padding: 1rem 0; border-top: 1px solid var(--sand); display: grid; gap: 0.55rem; }
+  .ts-it__cab { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; }
+  .ts-it__meta { font-size: 0.84rem; color: var(--ink-soft); }
+  .ts-it blockquote { margin: 0; font-family: var(--font-serif); font-size: 1.08rem; line-height: 1.5; color: var(--ink); max-width: 62ch; overflow-wrap: anywhere; }
+  .ts-it__firma { margin: 0; font-size: 0.88rem; color: var(--ink-soft); }
+  .ts-it__firma strong { color: var(--ink); }
+  .ts-it__acc { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; }
+</style>

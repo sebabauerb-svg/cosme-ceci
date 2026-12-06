@@ -12,6 +12,7 @@ import { DIAS_CHECKIN } from '../../data/registro';
 import EvolucionPiel from '../../components/cuenta/EvolucionPiel.astro';
 import { cursosDeFicha, ensureCursos, formacionActiva, progresoDeFicha } from '../../lib/cursos';
 import type { Curso } from '../../data/cursos';
+import { testimonioDe } from '../../lib/testimonios';
 
 // "Mi cuenta": sin sesión, pide el email para mandar el link mágico; con
 // sesión, el inicio: su próximo paso, sus tratamientos, sus turnos y cómo viene
@@ -41,6 +42,8 @@ let paraCheckin: { fecha: string } | null = null;
 const conCursos = formacionActiva();
 let cursoEnCurso: { curso: Curso; hechos: number } | null = null;
 let tieneCursos = false;
+// Testimonios: se la invita a contar su experiencia si ya se atendió y no lo hizo.
+let invitarExperiencia = false;
 const hoy = hoyUY();
 if (p) {
   await vincularPendientes(sql); // reservas recientes que todavía no tienen ficha
@@ -58,6 +61,10 @@ if (p) {
     const u = await ultimaSesion(sql, p.id);
     const limite = new Date(Date.parse(hoy + 'T12:00:00Z') - DIAS_CHECKIN * 86400000).toISOString().slice(0, 10);
     if (u && !u.respondida && u.fecha >= limite) paraCheckin = { fecha: u.fecha };
+  }
+  if (anteriores.length) {
+    // Sin ensure: si la tabla todavía no existe, la crea la página de la experiencia.
+    try { invitarExperiencia = !(await testimonioDe(sql, p.id)); } catch { invitarExperiencia = true; }
   }
   if (conCursos) {
     try {
@@ -258,6 +265,16 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
           </div>
         </>
       ))}
+
+      {invitarExperiencia && (
+        <div class="mc__card mc__card--suave in-otro" style="margin-top:1.8rem">
+          <div>
+            <h3>¿Cómo fue atenderte con Ceci?</h3>
+            <p class="mc__meta">Contalo en dos líneas. Tu experiencia ayuda a otras personas a animarse a consultar.</p>
+          </div>
+          <a class="btn btn--ghost" href="/mi-cuenta/experiencia">Contar mi experiencia</a>
+        </div>
+      )}
 
       {anteriores.length > 0 && (
         <details class="in-ant">
