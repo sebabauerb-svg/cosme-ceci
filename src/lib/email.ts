@@ -694,3 +694,53 @@ export async function enviarAccesoCurso(d: {
     return false;
   }
 }
+
+// ---------- Portal de pacientes (dic-2026) ----------
+// Ninguno de estos mails lleva lo que escribió la paciente ni lo que respondió
+// Ceci: son datos de salud. Solo avisan y llevan al lugar donde se lee.
+// Los llama src/lib/portal.ts, solo con PORTAL_AVISOS_ACTIVO y en producción.
+
+/** A Ceci: una paciente le escribió o mandó un check-in desde su cuenta. */
+export async function avisarCeciPortal(d: { nombre: string; tipo: 'mensaje' | 'checkin'; panel: string }): Promise<boolean> {
+  const ceci = process.env.CECI_NOTIF_EMAIL;
+  if (!ceci) return false;
+  try {
+    const P = 'font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b';
+    const que = d.tipo === 'mensaje' ? 'te mandó un mensaje' : 'te contó cómo viene después de su sesión';
+    return await enviar(
+      ceci,
+      `${d.nombre} ${que}`,
+      `<div style="max-width:560px">
+       <p style="${P}"><strong>${esc(d.nombre)}</strong> ${que} desde su cuenta.</p>
+       <p style="${P}">Por privacidad, el contenido no va en el mail: lo ves en el panel, en Hoy → "Te escribieron".</p>
+       <p style="margin:22px 0"><a href="${esc(d.panel)}" style="display:inline-block;background:#4f5d4c;color:#ffffff;text-decoration:none;font-family:system-ui,sans-serif;font-weight:600;padding:12px 22px;border-radius:999px">Abrir el panel</a></p>
+       </div>`
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** A la paciente: Ceci le respondió. Lleva un link de entrada directo a sus mensajes. */
+export async function avisarRespuestaPaciente(d: { nombre: string; email: string; link: string; vence: string }): Promise<boolean> {
+  try {
+    const nombre = d.nombre.trim().split(/\s+/)[0] || d.nombre;
+    const P = 'font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b';
+    return await enviar(
+      d.email,
+      `${nombre}, Ceci te respondió`,
+      `<div style="max-width:560px">
+       <h2 style="font-family:Georgia,serif;color:#2a302b;margin:0 0 12px">Tenés una respuesta de Ceci</h2>
+       <p style="${P}">Hola, ${esc(nombre)}:</p>
+       <p style="${P}">Ceci te respondió en tu cuenta. Por privacidad, el mensaje no va en este mail: lo leés entrando con el botón.</p>
+       <p style="margin:22px 0"><a href="${esc(d.link)}" style="display:inline-block;background:#4f5d4c;color:#ffffff;text-decoration:none;font-family:system-ui,sans-serif;font-weight:600;padding:12px 22px;border-radius:999px">Leer la respuesta</a></p>
+       <p style="${P}">El botón sirve una sola vez y vence en ${esc(d.vence)}. Si venció, pedí otro en la web. No hace falta contraseña.</p>
+       <p style="font-family:system-ui,sans-serif;font-size:12px;line-height:1.6;color:#55605a;margin:22px 0 0;padding-top:14px;border-top:1px solid #e4e0d8">
+         Si no esperabas este mail, ignoralo: nadie puede entrar sin este botón.
+       </p>
+       </div>`
+    );
+  } catch {
+    return false;
+  }
+}

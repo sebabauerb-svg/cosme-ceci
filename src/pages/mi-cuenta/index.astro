@@ -6,6 +6,9 @@ import { planesDePaciente, type PlanPaciente } from '../../lib/planes-agenda';
 import { cuentaActiva, nombreConsulta, pacienteActual, perfilActivo, turnosDe } from '../../lib/cuenta';
 import { hoyUY, vincularPendientes } from '../../lib/pacientes';
 import { site, whatsappLink } from '../../data/site';
+import { portalActivo, respuestasSinLeer, ultimaSesion } from '../../lib/portal';
+import { ensurePortal } from '../../lib/db';
+import { DIAS_CHECKIN } from '../../data/registro';
 
 // "Mi cuenta": sin sesión, pide el email para mandar el link mágico; con
 // sesión, muestra sus turnos. Apagado hasta PERFIL_PACIENTES_ACTIVO=true.
@@ -25,6 +28,10 @@ let proximos: any[] = [];
 let anteriores: any[] = [];
 let tieneRegistro = false;
 let planes: PlanPaciente[] = [];
+// Portal (dic-2026): respuesta nueva de Ceci y check-in de la última sesión.
+const conPortal = !soloCursos && portalActivo();
+let sinLeer = 0;
+let paraCheckin: { fecha: string } | null = null;
 if (p) {
   await vincularPendientes(sql); // reservas recientes que todavía no tienen ficha
   const hoy = hoyUY();
@@ -34,6 +41,13 @@ if (p) {
   const r = (await sql`select 1 from registros_piel where paciente_id = ${p.id} limit 1`) as any[];
   tieneRegistro = r.length > 0;
   planes = await planesDePaciente(sql, p.id);
+  if (conPortal) {
+    await ensurePortal(sql);
+    sinLeer = await respuestasSinLeer(sql, p.id);
+    const u = await ultimaSesion(sql, p.id);
+    const limite = new Date(Date.parse(hoy + 'T12:00:00Z') - DIAS_CHECKIN * 86400000).toISOString().slice(0, 10);
+    if (u && !u.respondida && u.fecha >= limite) paraCheckin = { fecha: u.fecha };
+  }
 }
 // Con un plan pago para agendar, "Agendar mi próxima sesión" va ahí (sin seña),
 // no a /reservar.
@@ -51,7 +65,7 @@ const ESTADO: Record<string, [string, string]> = {
 const waTurno = whatsappLink('Hola Ceci! Te escribo por mi turno.');
 ---
 
-<CuentaShell title="Mi cuenta" nombre={p?.nombre} activa="turnos">
+<CuentaShell title="Mi cuenta" nombre={p?.nombre} activa="turnos" pacienteId={p?.id}>
   {!p ? (
     <div class="mc__card">
       <div id="cl-alert" class="mc__alert" role="alert" hidden></div>
@@ -73,6 +87,19 @@ const waTurno = whatsappLink('Hola Ceci! Te escribo por mi turno.');
     </div>
   ) : (
     <>
+      {sinLeer > 0 && (
+        <div class="mc__card">
+          <div class="mc__fila"><h3>Ceci te respondió</h3><span class="mc__chip mc__chip--nueva">{sinLeer === 1 ? 'Nuevo' : `${sinLeer} nuevos`}</span></div>
+          <div class="mc__acciones"><a class="btn btn--ghost" href="/mi-cuenta/mensajes">Leer la respuesta</a></div>
+        </div>
+      )}
+      {paraCheckin && (
+        <div class="mc__card mc__card--suave">
+          <h3>¿Cómo venís desde tu sesión del {fecha(paraCheckin.fecha)}?</h3>
+          <p class="mc__meta">Contale a Ceci cómo reaccionó tu piel y si pudiste seguir las indicaciones. Te lleva un par de minutos.</p>
+          <div class="mc__acciones"><a class="btn btn--primary" href="/mi-cuenta/como-voy">Contarle cómo voy</a></div>
+        </div>
+      )}
       {!tieneRegistro && (
         <div class="mc__card mc__card--suave">
           <h3>Completá tu registro de piel</h3>

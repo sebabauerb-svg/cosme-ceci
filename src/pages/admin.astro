@@ -16,6 +16,7 @@ import Alumnas from '../components/admin/Alumnas.astro';
 import CursosEditor from '../components/admin/CursosEditor.astro';
 import { formacionActiva } from '../lib/cursos';
 import { perfilActivo } from '../lib/cuenta';
+import { avisosPortalActivos, portalActivo } from '../lib/portal';
 
 // WhatsApp automático: cambia los textos del panel ("te avisamos por WhatsApp").
 const waAuto = whatsappConfigurado();
@@ -40,7 +41,7 @@ const SECCIONES: Seccion[] = [
     { id: 'agenda', nombre: 'Horarios' },
     { id: 'historial', nombre: 'Historial' },
   ] },
-  { id: 'pacientes', nombre: 'Pacientes', titulo: 'Pacientes', vistas: [{ id: 'pacientes', nombre: 'Pacientes' }] },
+  { id: 'pacientes', nombre: 'Pacientes', titulo: 'Pacientes', contador: 'portal', vistas: [{ id: 'pacientes', nombre: 'Pacientes' }] },
   { id: 'cobros', nombre: 'Cobros', titulo: 'Cobros', contador: 'confirmar', vistas: [
     { id: 'reservas', nombre: 'Por confirmar', contador: 'confirmar' },
     { id: 'compras', nombre: 'Compras' },
@@ -72,6 +73,8 @@ const ESTADO = [
   { nombre: 'WhatsApp automático', detalle: 'Confirmaciones y recordatorios sin que los mandes vos', on: waAuto },
   { nombre: 'Aviso "te toca volver"', detalle: 'Mensaje automático a quienes consultaron hace 1 o 2 meses', on: process.env.VUELTA_ACTIVA === 'true' },
   { nombre: 'Mi cuenta para pacientes', detalle: 'Registro y perfil de pacientes en la web', on: perfilActivo() },
+  { nombre: 'Mensajes y check-in de pacientes', detalle: 'Te escriben y te cuentan cómo vienen desde Mi cuenta (necesita Mi cuenta prendida)', on: portalActivo() },
+  { nombre: 'Avisos por mail de los mensajes', detalle: '"Te escribió" a vos y "Ceci te respondió" a ella, sin el contenido', on: avisosPortalActivos() },
   { nombre: 'Venta de cursos', detalle: 'Inscripciones en /formacion', on: formacionActiva() },
   { nombre: 'Publicar novedades desde el panel', detalle: 'Guardar y publicar entradas del blog', on: editorNovedades },
 ];
@@ -218,6 +221,10 @@ if (authed) {
                 </div>
               </div>
               <div class="hoy__col">
+                <div class="blq" id="hoy-portal-blq" hidden>
+                  <div class="blq__h"><h2>Te escribieron</h2><span class="blq__ayuda">Primero las que marcaron una reacción</span></div>
+                  <div id="hoy-portal"></div>
+                </div>
                 <div class="blq">
                   <div class="blq__h"><h2>Mañana: recordatorios</h2></div>
                   <p class="blq__ayuda">El mail sale solo a la mañana a quienes tienen email. Por WhatsApp lo mandás vos: preparalo acá y se marca como recordada.</p>
@@ -811,7 +818,7 @@ if (authed) {
   // "confirmar" = reservas por confirmar; "hoy" = eso + recordatorios de
   // mañana que faltan mandar.
   (() => {
-    const cuentas: Record<string, number> = { confirmar: 0, recordar: 0 };
+    const cuentas: Record<string, number> = { confirmar: 0, recordar: 0, portal: 0 };
     const pintar = (clave: string, n: number) => {
       document.querySelectorAll<HTMLElement>(`[data-cuenta="${clave}"]`).forEach((c) => {
         c.textContent = String(n);
@@ -821,7 +828,8 @@ if (authed) {
     (window as any).cgCuenta = (clave: string, n: number) => {
       cuentas[clave] = n;
       pintar('confirmar', cuentas.confirmar);
-      pintar('hoy', cuentas.confirmar + cuentas.recordar);
+      pintar('portal', cuentas.portal);
+      pintar('hoy', cuentas.confirmar + cuentas.recordar + cuentas.portal);
     };
   })();
 
@@ -1748,6 +1756,47 @@ if (authed) {
       if (!b) return;
       (window as any).cgFiltrarCobro?.(b.dataset.filtroCobro);
     });
+  })();
+
+  // ---------- Hoy: "Te escribieron" (portal de pacientes) ----------
+  // Mensajes sin leer y check-ins/registros sin ver. Tocar una abre su ficha
+  // en la pestaña que corresponde. Se repinta cuando Ceci responde o marca visto.
+  (() => {
+    const blq = document.getElementById('hoy-portal-blq');
+    const el = document.getElementById('hoy-portal');
+    if (!blq || !el) return;
+    const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const hace = (d: string) => {
+      const min = Math.max(1, Math.round((Date.now() - Date.parse(d)) / 60000));
+      return min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} d`;
+    };
+    async function pintar() {
+      try {
+        const res = await fetch('/api/admin/portal?pendientes=1');
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) throw new Error();
+        const ps = (d.pendientes || []) as any[];
+        (window as any).cgCuenta?.('portal', ps.length);
+        blq!.hidden = !ps.length;
+        el!.innerHTML = '<div class="lista">' + ps.map((p) => {
+          const que = [p.mensajes ? (p.mensajes === 1 ? '1 mensaje' : `${p.mensajes} mensajes`) : '', p.registros ? (p.registros === 1 ? '1 registro' : `${p.registros} registros`) : ''].filter(Boolean).join(' · ');
+          const sub = p.ultimo ? `"${esc(p.ultimo)}"` : (p.ult_reacciones || []).length ? esc(p.ult_reacciones.join(', ')) : p.ult_nota ? `Cómo siente la piel: ${esc(p.ult_nota)} de 5` : 'Check-in';
+          const chip = p.reaccion ? '<span class="chip chip--bad">Marcó una reacción</span>' : `<span class="chip chip--warn">${esc(que)}</span>`;
+          return `<button type="button" class="fila" data-portal="${esc(p.id)}" data-ficha-tab="${p.mensajes ? 'mensajes' : 'registro'}">
+            <span class="fila__cuerpo"><span class="fila__nom">${esc(p.nombre)}</span><span class="fila__sub">${sub} · ${esc(hace(p.desde))}</span></span>
+            <span class="fila__fin">${chip}${CHEV}</span></button>`;
+        }).join('') + '</div>';
+      } catch {
+        blq!.hidden = true; // si falla, no ensucia Hoy: lo demás sigue andando
+      }
+    }
+    el.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-portal]');
+      if (b) (window as any).cgAbrirFicha?.(b.dataset.portal, b.dataset.fichaTab);
+    });
+    document.addEventListener('cg:portal-cambio', pintar);
+    pintar();
   })();
 
   // ---------- Mover un turno (lo usan Agenda y Seguimiento) ----------

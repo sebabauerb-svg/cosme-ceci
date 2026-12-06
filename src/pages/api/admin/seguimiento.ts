@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getSql, ensureConfirmacion, ensurePlanesAgenda } from '../../../lib/db';
+import { getSql, ensureConfirmacion, ensurePlanesAgenda, ensurePortal } from '../../../lib/db';
 import { isAdmin } from '../../../lib/admin';
 import { hoyUY } from '../../../lib/pacientes';
 import {
@@ -22,6 +22,7 @@ async function preparar() {
   const sql = getSql();
   await ensureConfirmacion(sql);
   await ensurePlanesAgenda(sql); // incluye ensureSeguimiento
+  await ensurePortal(sql); // fotos.origen: acá van solo las de Ceci
   return sql;
 }
 
@@ -66,7 +67,7 @@ export const GET: APIRoute = async ({ url, cookies }) => {
     `) as any[];
     const fotos = (await sql`
       select id, fecha::text as fecha, etiqueta, reserva_id, bytes
-        from fotos where paciente_id = ${id}
+        from fotos where paciente_id = ${id} and origen = 'ceci'
        order by fecha desc, created_at desc
     `) as any[];
     return json({

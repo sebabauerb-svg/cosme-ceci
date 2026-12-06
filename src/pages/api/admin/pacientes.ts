@@ -90,6 +90,18 @@ export const GET: APIRoute = async ({ url, cookies }) => {
       } catch {
         /* sin Formación todavía */
       }
+      // Portal: le escribió o mandó un check-in que Ceci no vio. Las tablas
+      // pueden no tener las columnas del portal todavía.
+      let escribieron = new Set<string>();
+      try {
+        const e = (await sql`
+          select paciente_id from mensajes_paciente where autor = 'paciente' and leido_at is null
+          union select paciente_id from registros_piel where visto_at is null
+        `) as any[];
+        escribieron = new Set(e.map((x) => String(x.paciente_id)));
+      } catch {
+        /* sin portal todavía */
+      }
       const pacientes = (await estadosVuelta(sql))
         .map((p) => ({
           id: p.id, nombre: p.nombre, email: p.email, telefono: p.telefono,
@@ -99,6 +111,7 @@ export const GET: APIRoute = async ({ url, cookies }) => {
           consentimiento: porId.get(p.id)?.consentimiento ?? false,
           alertas: porId.get(p.id)?.alertas ?? false,
           alumna: alumnas.has(String(p.id)),
+          escribio: escribieron.has(String(p.id)),
           plan: porId.get(p.id)?.plan
             ? { tratamiento: porId.get(p.id).plan, hechas: porId.get(p.id).plan_hechas, de: porId.get(p.id).plan_de }
             : null,

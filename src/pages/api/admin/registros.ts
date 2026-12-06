@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getSql, ensurePerfil } from '../../../lib/db';
+import { getSql, ensurePortal } from '../../../lib/db';
 import { isAdmin } from '../../../lib/admin';
 import { baseUrl } from '../../../lib/pacientes';
 import { INVITACION_MIN, crearAcceso, linkAcceso, linkEnPantalla, perfilActivo, registrosDe } from '../../../lib/cuenta';
@@ -23,7 +23,7 @@ export const GET: APIRoute = async ({ url, cookies }) => {
   if (!id || !UUID.test(id)) return json({ ok: false, error: 'Ficha inválida' }, 400);
   try {
     const sql = getSql();
-    await ensurePerfil(sql);
+    await ensurePortal(sql);
     const f = (await sql`
       select registro_consentimiento_at::text as consentimiento, email is not null and email <> '' as tiene_email,
              (select max(created_at)::text from pacientes_sesiones s where s.paciente_id = pacientes.id) as ultima_entrada
@@ -49,7 +49,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (b?.accion !== 'invitar' || typeof b?.id !== 'string' || !UUID.test(b.id)) return json({ ok: false, error: 'Pedido inválido' }, 400);
   try {
     const sql = getSql();
-    await ensurePerfil(sql);
+    await ensurePortal(sql);
     const rows = (await sql`select id, nombre, email from pacientes where id = ${b.id}`) as any[];
     const p = rows[0];
     if (!p) return json({ ok: false, error: 'No existe esa ficha' }, 404);

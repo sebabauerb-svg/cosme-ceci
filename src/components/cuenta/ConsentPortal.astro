@@ -1,0 +1,39 @@
+---
+/**
+ * Consentimiento del portal (check-in, fotos y mensajes con Ceci). Es dato de
+ * salud: sin esto no se guarda nada (el API da 409). Cubre también el
+ * registro de piel. Texto a revisar por Sebas (y, idealmente, un abogado)
+ * antes de prender PORTAL_MENSAJES_ACTIVO.
+ */
+interface Props { titulo?: string }
+const { titulo = 'Antes de empezar' } = Astro.props;
+---
+
+<div class="mc__card">
+  <h2 class="mc__t">{titulo}</h2>
+  <p class="mc__sub">Acá le contás a Ceci cómo viene tu piel entre sesiones, le mandás fotos y le escribís tus dudas sobre tu tratamiento. Ella lo lee para acompañar tu seguimiento.</p>
+  <p class="mc__sub">Es información sobre tu salud, así que la cuidamos especialmente: tus mensajes y tus fotos los ven solo vos y Ceci, se guardan en forma privada (nunca en un link público) y no se comparten con nadie. Podés pedir verlos, corregirlos o borrarlos cuando quieras. <a href="/aviso-legal#mi-cuenta">Cómo se usan tus datos</a>.</p>
+  <div id="cp-alert" class="mc__alert" role="alert" hidden></div>
+  <form id="cp-form" class="mc-form">
+    <label class="mc-check"><input type="checkbox" name="acepto" required /> <span>Acepto que se guarden mis registros, fotos y mensajes para mi seguimiento con Ceci.</span></label>
+    <button type="submit" class="btn btn--primary">Empezar</button>
+  </form>
+</div>
+
+<script>
+  const f = document.getElementById('cp-form') as HTMLFormElement | null;
+  f?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const a = document.getElementById('cp-alert')!;
+    a.hidden = true;
+    if (!(f.elements.namedItem('acepto') as HTMLInputElement).checked) { a.textContent = 'Marcá la casilla para continuar.'; a.hidden = false; return; }
+    try {
+      const res = await fetch('/api/cuenta/portal', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accion: 'consentir', acepto: true }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) throw new Error(d.error || 'No pudimos guardar. Probá de nuevo.');
+      location.reload();
+    } catch (e) { a.textContent = (e as Error).message; a.hidden = false; }
+  });
+</script>

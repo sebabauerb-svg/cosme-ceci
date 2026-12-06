@@ -69,12 +69,13 @@ export async function pacientePorEmail(sql: any, email: unknown): Promise<{ id: 
   return rows[0] ?? null;
 }
 
-export const DESTINOS = ['turnos', 'registro', 'recomendaciones', 'cursos'] as const;
+export const DESTINOS = ['turnos', 'registro', 'recomendaciones', 'cursos', 'mensajes'] as const;
 export const rutaDestino = (d: string | null | undefined) =>
   d === 'registro' ? '/mi-cuenta/registro'
     : d === 'recomendaciones' ? '/mi-cuenta/recomendaciones'
       : d === 'cursos' ? '/mi-cuenta/cursos'
-        : '/mi-cuenta';
+        : d === 'mensajes' ? '/mi-cuenta/mensajes'
+          : '/mi-cuenta';
 
 /** Crea un link mágico de un solo uso. Devuelve el token (va solo en el mail). */
 export async function crearAcceso(sql: any, pacienteId: string, destino: string | null = null, minutos = ACCESO_MIN): Promise<string> {
@@ -182,10 +183,16 @@ export async function recomendacionesDe(sql: any, pacienteId: string) {
 
 export async function registrosDe(sql: any, pacienteId: string) {
   return (await sql`
-    select id, fecha::text as fecha, nota, sensaciones, sensaciones_texto, objetivos, objetivos_texto,
-           productos, cambios, habitos, created_at
-      from registros_piel where paciente_id = ${pacienteId}
-     order by fecha desc, created_at desc
+    select g.id, g.fecha::text as fecha, g.nota, g.sensaciones, g.sensaciones_texto, g.objetivos, g.objetivos_texto,
+           g.productos, g.cambios, g.habitos, g.created_at,
+           -- Portal (ensurePortal): check-in, reacciones, adherencia, visto por Ceci y fotos de ella.
+           g.tipo, g.reacciones, g.reacciones_texto, g.adherencia, g.adherencia_texto, g.visto_at,
+           r.fecha::text as sesion_fecha,
+           coalesce((select array_agg(f.id order by f.created_at) from fotos f
+                      where f.registro_id = g.id and f.origen = 'paciente'), '{}') as fotos
+      from registros_piel g left join reservas r on r.id = g.reserva_id
+     where g.paciente_id = ${pacienteId}
+     order by g.fecha desc, g.created_at desc
      limit 100
   `) as any[];
 }
