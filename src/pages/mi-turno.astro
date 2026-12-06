@@ -16,7 +16,7 @@ import { POLITICA_CANCELACION } from '../data/pago';
     <div class="container mt__wrap">
       <header class="mt__head">
         <span class="eyebrow">Tu turno</span>
-        <h1>Cambiar el horario</h1>
+        <h1>Cambiar o cancelar tu turno</h1>
       </header>
 
       <div id="mt-alert" class="mt__alert" role="alert" hidden></div>
@@ -40,6 +40,26 @@ import { POLITICA_CANCELACION } from '../data/pago';
           <p id="mt-resumen"></p>
           <button class="btn btn--primary" id="mt-ok">Confirmar el cambio</button>
         </div>
+      </section>
+
+      <section id="mt-cancelar" class="mt__card mt__cancelar" hidden>
+        <h2 class="mt__t">¿No podés venir?</h2>
+        <p class="mt__sub" id="mt-cancelar-txt"></p>
+        <button type="button" class="btn btn--ghost" id="mt-cancelar-btn">Cancelar mi turno</button>
+        <div id="mt-cancelar-conf" hidden>
+          <p class="mt__sub"><strong>¿Seguro?</strong> El horario queda libre para otra persona y le avisamos a Ceci.</p>
+          <div class="mt__acc">
+            <button type="button" class="btn mt__si" id="mt-cancelar-si">Sí, cancelar</button>
+            <button type="button" class="mt__no" id="mt-cancelar-no">No, mantenerlo</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="mt-cancelado" class="mt__done" hidden>
+        <span class="mt__check" aria-hidden="true">✓</span>
+        <h2>Cancelamos tu turno</h2>
+        <p id="mt-cancelado-txt"></p>
+        <p class="mt__sub">Te llega la constancia por mail. Cuando quieras volver, <a href="/reservar">reservá desde la web</a>.</p>
       </section>
 
       <section id="mt-no" class="mt__card mt__card--aviso" hidden>
@@ -172,6 +192,7 @@ import { POLITICA_CANCELACION } from '../data/pago';
       $('mt-cargando').hidden = true;
       if (!res.ok || !d.ok) { alerta(d.error || 'No pudimos cargar tu turno.'); return; }
       pintarTurno(d.turno);
+      mostrarCancelar(d);
       if (!d.puedeCambiar) { mostrarNo(d.motivo); return; }
       const n = d.turno.cambiosRestantes;
       $('mt-restantes').textContent = `Podés cambiarlo hasta ${d.turno.anticipacion ?? 24} h antes del turno (${n === 1 ? 'te queda 1 cambio' : `te quedan ${n} cambios`}). Solo se muestran los horarios libres de tu misma sede.`;
@@ -209,6 +230,45 @@ import { POLITICA_CANCELACION } from '../data/pago';
       alerta('Sin conexión. Probá de nuevo en un momento.');
     }
     btn.disabled = false; btn.textContent = 'Confirmar el cambio';
+  });
+
+  // Cancelar desde el link (misma regla que Mi cuenta: src/lib/cancelar.ts).
+  function mostrarCancelar(d) {
+    if (!d.puedeCancelar) return;
+    $('mt-cancelar-txt').textContent = d.sena
+      ? `Podés cancelarlo hasta ${d.turno.anticipacion ?? 24} h antes. Tu seña de $${d.sena} queda a favor para tu próximo turno.`
+      : `Podés cancelarlo hasta ${d.turno.anticipacion ?? 24} h antes.`;
+    $('mt-cancelar').hidden = false;
+  }
+  $('mt-cancelar-btn').addEventListener('click', () => {
+    $('mt-cancelar-btn').hidden = true; $('mt-cancelar-conf').hidden = false; $('mt-cancelar-si').focus();
+  });
+  $('mt-cancelar-no').addEventListener('click', () => {
+    $('mt-cancelar-btn').hidden = false; $('mt-cancelar-conf').hidden = true;
+  });
+  $('mt-cancelar-si').addEventListener('click', async () => {
+    const btn = $('mt-cancelar-si');
+    btn.disabled = true; btn.textContent = 'Cancelando…'; alerta('');
+    try {
+      const res = await fetch('/api/mi-turno', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ c: codigo, accion: 'cancelar' }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.ok) {
+        ['mt-turno', 'mt-elegir', 'mt-cancelar', 'mt-no'].forEach((id) => { $(id).hidden = true; });
+        $('mt-cancelado-txt').textContent = d.credito
+          ? `Tu seña de $${d.credito} queda a favor para tu próximo turno: cuando reserves desde la web con tu cuenta abierta, la usás y no pagás otra.`
+          : 'El horario quedó libre y Ceci ya está avisada.';
+        $('mt-cancelado').hidden = false;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      alerta(d.error || 'No pudimos cancelar tu turno.');
+    } catch {
+      alerta('Sin conexión. Probá de nuevo en un momento.');
+    }
+    btn.disabled = false; btn.textContent = 'Sí, cancelar';
   });
 
   cargar();
@@ -253,6 +313,12 @@ import { POLITICA_CANCELACION } from '../data/pago';
   }
   [hidden] { display: none !important; }
   .mt__ics { display: inline-block; margin-top: 0.9rem; min-height: 44px; line-height: 44px; color: var(--sage-deep); font-weight: 600; font-size: 0.94rem; text-decoration: underline; text-underline-offset: 3px; }
+  .mt__cancelar { margin-top: 1.4rem; }
+  .mt__cancelar .mt__t { margin-top: 0; }
+  .mt__acc { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin-top: 0.6rem; }
+  .mt__si { background: var(--clay-deep); color: var(--white); }
+  .mt__si:hover { background: var(--clay); }
+  .mt__no { background: none; border: 0; padding: 0.5rem; min-height: 44px; font: inherit; color: var(--ink-soft); text-decoration: underline; cursor: pointer; }
 </style>
 
 <!-- Elementos creados por JS: estilos globales (mismo look que /reservar). -->

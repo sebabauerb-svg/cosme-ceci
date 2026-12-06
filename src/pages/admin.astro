@@ -1571,6 +1571,9 @@ if (authed) {
       montoWrap.appendChild(monto);
       const pagoWrap = document.createElement('label'); pagoWrap.className = 'pc-pago';
       const pago = document.createElement('input'); pago.type = 'checkbox';
+      // Seña a favor (src/lib/creditos.ts): ya está cubierta, solo falta confirmar.
+      const conCredito = r.forma_pago === 'credito';
+      if (conCredito) { pago.checked = true; pago.disabled = true; if (r.sena_pagada != null) monto.value = String(Math.round(Number(r.sena_pagada))); monto.disabled = true; }
       pagoWrap.appendChild(pago); pagoWrap.append(' Ya pagó');
       const conf = document.createElement('button'); conf.className = 'btn btn--primary btn--sm'; conf.textContent = 'Confirmar';
       const rech = document.createElement('button'); rech.className = 'pc-rech'; rech.textContent = 'Rechazar';
@@ -1605,6 +1608,7 @@ if (authed) {
 
       ctr.appendChild(montoWrap); ctr.appendChild(pagoWrap); ctr.appendChild(conf); ctr.appendChild(rech);
       el.appendChild(head); el.appendChild(nom); el.appendChild(cuando);
+      if (conCredito) { const cr = document.createElement('div'); cr.className = 'pc-item__tel'; cr.innerHTML = '<strong>Usa su seña a favor</strong> de un turno que canceló a tiempo: no tiene que transferir.'; el.appendChild(cr); }
       if (tel.childNodes.length) el.appendChild(tel);
       el.appendChild(ctr);
       return el;

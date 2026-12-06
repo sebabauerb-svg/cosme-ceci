@@ -20,9 +20,9 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     if (!p) return json({ ok: false, error: 'Tu sesión venció. Entrá de nuevo con el link de tu email.' }, 401);
     const b = await request.json().catch(() => ({}));
     if (!uuidOk(b?.id)) return json({ ok: false, error: 'Turno inválido.' }, 400);
-    const r = await cancelarPorPaciente(sql, b.id, p.id);
+    const r = await cancelarPorPaciente(sql, { reservaId: b.id, pacienteId: p.id });
     if (!r.ok) return json({ ok: false, error: r.error }, r.status);
-    return json({ ok: true, prueba: r.prueba });
+    return json({ ok: true, prueba: r.prueba, credito: r.credito });
   } catch (err) {
     console.error('cuenta/cancelar', err instanceof Error ? err.message : err);
     return json({ ok: false, error: 'No pudimos cancelar. Probá de nuevo o escribile a Ceci.' }, 500);
