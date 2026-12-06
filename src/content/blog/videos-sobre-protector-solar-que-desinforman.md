@@ -20,7 +20,7 @@ La cosmética médica se rige por la evidencia toxicológica y regulatoria, no p
 
 📚 Evidencia científica / Fuentes
 
-- *Sunscreen Messaging on TikTok: A Cross-Sectional Analysis of Misinformation Themes, Public Engagement, and Creator Characteristics.* Journal of Drugs in Dermatology (diciembre 2026).
+- [*Sunscreen Messaging on TikTok: A Cross-Sectional Analysis of Misinformation Themes, Public Engagement, and Creator Characteristics.* Journal of Drugs in Dermatology (diciembre 2026).](https://jddonline.com/articles/sunscreen-messaging-on-tiktok-cross-sectional-analysis-of-misinformation-themes-public-engagement-creator-characteristics-S1545961626P10362X/)
 - [Burnett ME, Wang SQ. Current sunscreen controversies: a critical review.](https://pubmed.ncbi.nlm.nih.gov/?term=%22Current+sunscreen+controversies%3A+a+critical+review%22)
 
 [Agendar evaluación estacional →](/reservar)
