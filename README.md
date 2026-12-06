@@ -64,3 +64,24 @@ y los docs de estrategia en `.docx`.
 
 Empezá las sesiones con la skill **`skincare-orchestrator`**; ella deriva al resto. El brief
 completo está en [`PROMPT.md`](./PROMPT.md).
+
+## Probar todo en la PC, con una base de prueba
+
+Para recorrer el panel, Mi cuenta, las compras y los cursos sin tocar la base real ni mandar
+mails, WhatsApp o cobros:
+
+```
+npm run dev:local
+```
+
+- Levanta el sitio en `http://localhost:4321` con una base de datos **local** (queda en la carpeta
+  `.local-dev/`, que no se sube al repo) y con todos los interruptores prendidos.
+- **Panel:** `/admin`. La contraseña de este modo se genera sola y queda en
+  `.local-dev/clave-panel.txt`.
+- **Mi cuenta:** `/mi-cuenta` con `ana@resend.dev`: el link de entrada aparece en pantalla.
+- **Datos de ejemplo** (pacientes, turnos, registros, cursos): con el servidor prendido, en otra
+  terminal, `npm run dev:local:datos`. Borra lo que hubiera en la base local y la vuelve a cargar.
+- Para empezar de cero, borrá la carpeta `.local-dev/`.
+
+Cómo funciona: `scripts/local/` (Postgres embebido con PGlite, que se instala solo la primera
+vez, detrás de un servidor que habla el protocolo del driver de Neon).

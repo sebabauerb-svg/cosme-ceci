@@ -6,6 +6,8 @@
   "description": "Sitio web de Skincare Inteligente — asesoría cosmética independiente (Uruguay)",
   "scripts": {
     "dev": "astro dev",
+    "dev:local": "node scripts/local/dev.mjs",
+    "dev:local:datos": "node scripts/local/datos.mjs",
     "start": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
