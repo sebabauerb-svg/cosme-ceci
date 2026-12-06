@@ -5,7 +5,7 @@ fecha: 2026-12-13
 autora: "Ceci"
 tipo: nota
 publicado: true
-imagen: verano-1
+imagen: espacio-1
 newsletter: true
 ---
 La piel es un órgano dinámico y altamente sensible a las variaciones ambientales de temperatura, humedad relativa y radiación ultravioleta. Pretender sostener exactamente la misma rutina de activos intensos en pleno diciembre en Uruguay que durante los meses fríos compromete de forma directa la integridad de la barrera epitelial.
