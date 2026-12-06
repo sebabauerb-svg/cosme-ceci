@@ -463,6 +463,58 @@ export async function ensurePerfil(sql: any) {
 }
 
 /**
+ * Portal de pacientes (dic-2026): check-in "¿Cómo venís?", mensajes con Ceci y
+ * fotos que manda la paciente (idempotente, solo agrega). Ver
+ * supabase/migrations/0016_portal_pacientes.sql y src/lib/portal.ts.
+ *  - pacientes.portal_consentimiento_at: aceptó guardar fotos y mensajes.
+ *  - pacientes.portal_aviso_at: último mail a Ceci por esta paciente (tope 1 por hora).
+ *  - registros_piel: tipo ('registro' | 'checkin'), la sesión a la que
+ *    responde, reacciones, adherencia y visto_at (Ceci lo vio).
+ *  - mensajes_paciente: la conversación (autor 'paciente' | 'ceci'). leido_at
+ *    es "lo leyó la otra parte".
+ *  - fotos.origen ('ceci' | 'paciente') + el registro o mensaje que la trae.
+ */
+export async function ensurePortal(sql: any) {
+  await ensurePerfil(sql);
+  await sql`alter table pacientes add column if not exists portal_consentimiento_at timestamptz`;
+  await sql`alter table pacientes add column if not exists portal_aviso_at timestamptz`;
+  await sql`alter table registros_piel add column if not exists tipo text not null default 'registro'`;
+  await sql`alter table registros_piel add column if not exists reserva_id uuid references reservas(id) on delete set null`;
+  await sql`alter table registros_piel add column if not exists reacciones text[]`;
+  await sql`alter table registros_piel add column if not exists reacciones_texto text`;
+  await sql`alter table registros_piel add column if not exists adherencia text`;
+  await sql`alter table registros_piel add column if not exists adherencia_texto text`;
+  // Los registros de antes del portal quedan como vistos (si no, el primer día
+  // aparecerían todos como pendientes en Hoy); los nuevos entran sin ver.
+  // Solo la primera vez: un ALTER en cada pedido bloquea la tabla.
+  await sql`
+    do $$ begin
+      if not exists (select 1 from information_schema.columns
+                      where table_name = 'registros_piel' and column_name = 'visto_at') then
+        alter table registros_piel add column visto_at timestamptz default now();
+        alter table registros_piel alter column visto_at drop default;
+      end if;
+    end $$
+  `;
+  await sql`
+    create table if not exists mensajes_paciente (
+      id uuid primary key default gen_random_uuid(),
+      paciente_id uuid not null references pacientes(id) on delete cascade,
+      autor text not null check (autor in ('paciente', 'ceci')),
+      texto text not null,
+      plan_id uuid references planes(id) on delete set null,
+      leido_at timestamptz,
+      created_at timestamptz not null default now()
+    )
+  `;
+  await sql`create index if not exists mensajes_paciente_ficha on mensajes_paciente (paciente_id, created_at desc)`;
+  await sql`alter table mensajes_paciente enable row level security`;
+  await sql`alter table fotos add column if not exists origen text not null default 'ceci'`;
+  await sql`alter table fotos add column if not exists registro_id uuid references registros_piel(id) on delete cascade`;
+  await sql`alter table fotos add column if not exists mensaje_id uuid references mensajes_paciente(id) on delete cascade`;
+}
+
+/**
  * Sesiones de un plan que agenda la paciente (idempotente, solo agrega). Ver
  * supabase/migrations/0011_sesiones_paquete.sql y src/lib/planes-agenda.ts.
  *  - planes.habilitado_at / habilitado_por ('ceci' | 'compra'): el plan está

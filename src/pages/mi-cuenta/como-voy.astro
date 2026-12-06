@@ -1,0 +1,151 @@
+---
+import CuentaShell from '../../components/cuenta/CuentaShell.astro';
+import ConsentPortal from '../../components/cuenta/ConsentPortal.astro';
+import { getSql, ensurePortal } from '../../lib/db';
+import { nombreConsulta, pacienteActual } from '../../lib/cuenta';
+import { portalActivo, ultimaSesion } from '../../lib/portal';
+import { ADHERENCIA, AVISO_REACCION, MAX_FOTOS_ENVIO, NOTAS, REACCIONES, SIN_REACCION } from '../../data/registro';
+import { site } from '../../data/site';
+
+// Check-in "¿Cómo venís?" (portal, dic-2026): corto y atado a la última
+// sesión. El registro largo (productos, objetivos) sigue en /mi-cuenta/registro.
+export const prerender = false;
+// Apagado: a la home. (Astro.rewrite('/404') da 500: la 404 es estática y esta ruta no.)
+if (!portalActivo()) return Astro.redirect('/');
+Astro.response.headers.set('cache-control', 'no-store');
+
+const sql = getSql();
+await ensurePortal(sql);
+const p = await pacienteActual(sql, Astro.cookies);
+if (!p) return Astro.redirect('/mi-cuenta');
+const c = (await sql`select portal_consentimiento_at from pacientes where id = ${p.id}`) as any[];
+const consintio = !!c[0]?.portal_consentimiento_at;
+const ses = consintio ? await ultimaSesion(sql, p.id) : null;
+
+const fecha = (f: string) =>
+  new Date(f + 'T12:00:00Z').toLocaleDateString('es-UY', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+---
+
+<CuentaShell title="¿Cómo venís?" nombre={p.nombre} activa="registro" pacienteId={p.id} encabezado="¿Cómo venís?">
+  {!consintio ? (
+    <ConsentPortal />
+  ) : (
+    <div class="mc__card">
+      <div id="cv-ok" class="mc__ok" role="status" hidden></div>
+      <p class="mc__sub">{ses
+        ? <>Después de tu sesión del <strong style="text-transform:none">{fecha(ses.fecha)}</strong> ({nombreConsulta(ses)}). Completá lo que quieras: nada es obligatorio.</>
+        : 'Contale a Ceci cómo viene tu piel. Completá lo que quieras: nada es obligatorio.'}</p>
+      {ses?.respondida && <p class="mc__meta" style="margin-bottom:1rem">Ya le contaste cómo te fue con esta sesión. Si cambió algo, podés mandar otro.</p>}
+      <div id="cv-alert" class="mc__alert" role="alert" hidden></div>
+      <form id="cv-form" class="mc-form" novalidate>
+        <fieldset class="mc-sec">
+          <legend>Cómo siento la piel hoy</legend>
+          <div class="mc-ops" role="radiogroup" aria-label="Cómo siento mi piel, del 1 al 5">
+            {Object.entries(NOTAS).map(([n, txt]) => (
+              <label><input type="radio" name="nota" value={n} /> {n} · {txt}</label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset class="mc-sec">
+          <legend>Desde la sesión noté…</legend>
+          <div class="mc-ops" id="cv-reac">
+            {REACCIONES.map((r) => <label><input type="checkbox" name="reacciones" value={r} data-sin={r === SIN_REACCION ? '' : undefined} /> {r}</label>)}
+          </div>
+          <div class="cv-alarma" id="cv-alarma" role="note" hidden>{AVISO_REACCION} <a href={`https://wa.me/${site.contacto.whatsapp}`} target="_blank" rel="noopener">WhatsApp de Ceci: {site.contacto.whatsappDisplay}</a></div>
+          <label class="mc-campo">Contalo con tus palabras <span class="mc-ayuda">(opcional: dónde, cuánto duró, si sigue)</span>
+            <textarea name="reacciones_texto" rows="2" maxlength="2000"></textarea>
+          </label>
+        </fieldset>
+
+        <fieldset class="mc-sec">
+          <legend>¿Pudiste seguir las indicaciones para casa?</legend>
+          <div class="mc-ops">
+            {ADHERENCIA.map((a) => <label><input type="radio" name="adherencia" value={a} /> {a}</label>)}
+          </div>
+          <label class="mc-campo">¿Qué se te complicó? <span class="mc-ayuda">(opcional)</span>
+            <textarea name="adherencia_texto" rows="2" maxlength="2000"></textarea>
+          </label>
+        </fieldset>
+
+        <fieldset class="mc-sec">
+          <legend>Fotos <span class="mc-ayuda">(opcional, hasta {MAX_FOTOS_ENVIO})</span></legend>
+          <span class="mc-ayuda">Mejor con luz natural y sin maquillaje. Solo las ven vos y Ceci.</span>
+          <div class="pf-vista" id="cv-vista"></div>
+          <label class="btn btn--ghost pf-elegir">Agregar fotos<input type="file" id="cv-fotos" accept="image/*" multiple /></label>
+        </fieldset>
+
+        <label class="mc-campo">Algo más que quieras contarle <span class="mc-ayuda">(opcional)</span>
+          <textarea name="comentario" rows="3" maxlength="2000"></textarea>
+        </label>
+
+        <button type="submit" class="btn btn--primary">Mandárselo a Ceci</button>
+        <p class="mc-ayuda">No es un canal de urgencias y no reemplaza la consulta. ¿Una duda puntual? <a href="/mi-cuenta/mensajes">Escribile a Ceci</a>.</p>
+      </form>
+    </div>
+  )}
+</CuentaShell>
+
+<script type="application/json" id="cv-config" set:html={JSON.stringify({ max: MAX_FOTOS_ENVIO })} />
+
+<script>
+  import { selectorFotos, subirFotos } from '../../scripts/fotos-paciente';
+  const form = document.getElementById('cv-form') as HTMLFormElement | null;
+  if (form) {
+    const cfg = JSON.parse(document.getElementById('cv-config')!.textContent || '{}');
+    const elegidas = selectorFotos(document.getElementById('cv-fotos') as HTMLInputElement, document.getElementById('cv-vista')!, cfg.max);
+    const alerta = document.getElementById('cv-alert')!;
+    const alarma = document.getElementById('cv-alarma')!;
+    const reac = [...form.querySelectorAll<HTMLInputElement>('input[name="reacciones"]')];
+    // "Nada fuera de lo esperado" y una reacción no van juntas; con una reacción, el aviso.
+    reac.forEach((i) => i.addEventListener('change', () => {
+      if (i.checked && i.hasAttribute('data-sin')) reac.forEach((x) => { if (x !== i) x.checked = false; });
+      if (i.checked && !i.hasAttribute('data-sin')) reac.forEach((x) => { if (x.hasAttribute('data-sin')) x.checked = false; });
+      alarma.hidden = !reac.some((x) => x.checked && !x.hasAttribute('data-sin'));
+    }));
+    const marcados = (n: string) => [...form.querySelectorAll<HTMLInputElement>(`input[name="${n}"]:checked`)].map((i) => i.value);
+    const texto = (n: string) => (form.elements.namedItem(n) as HTMLTextAreaElement).value;
+
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      alerta.hidden = true;
+      const btn = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+      btn.disabled = true; btn.textContent = 'Mandando…';
+      try {
+        const res = await fetch('/api/cuenta/portal', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            accion: 'checkin', nota: marcados('nota')[0] ?? null, reacciones: marcados('reacciones'),
+            reacciones_texto: texto('reacciones_texto'), adherencia: marcados('adherencia')[0] ?? null,
+            adherencia_texto: texto('adherencia_texto'), comentario: texto('comentario'),
+          }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) throw new Error(d.error || 'No pudimos mandarlo. Probá de nuevo.');
+        const fotos = elegidas();
+        if (fotos.length) btn.textContent = 'Subiendo fotos…';
+        const errFotos = fotos.length ? await subirFotos(fotos, { registro_id: d.registro_id }) : null;
+        form.hidden = true;
+        const ok = document.getElementById('cv-ok')!;
+        ok.textContent = errFotos
+          ? `Le mandamos tu check-in a Ceci, pero una foto no se pudo subir: ${errFotos}`
+          : '¡Listo! Ceci lo va a leer. Lo ves en tu historial, en Mi registro.';
+        ok.hidden = false;
+        ok.insertAdjacentHTML('beforeend', ' <a href="/mi-cuenta/registro">Ir a Mi registro</a>');
+        ok.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch (e) {
+        alerta.textContent = (e as Error).message; alerta.hidden = false;
+        alerta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        btn.disabled = false; btn.textContent = 'Mandárselo a Ceci';
+      }
+    });
+  }
+</script>
+
+<style is:global>
+  .cv-alarma {
+    background: color-mix(in srgb, var(--clay) 12%, var(--cream)); border: 1px solid color-mix(in srgb, var(--clay) 40%, var(--cream));
+    color: var(--clay-deep); border-radius: var(--radius-sm); padding: 0.75rem 1rem; font-size: 0.9rem; line-height: 1.55;
+  }
+  .cv-alarma a { color: inherit; font-weight: 600; }
+</style>

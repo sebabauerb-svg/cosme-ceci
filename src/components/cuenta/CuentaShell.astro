@@ -8,17 +8,29 @@ import Nav from '../Nav.astro';
 import Footer from '../Footer.astro';
 import { perfilActivo } from '../../lib/cuenta';
 import { formacionActiva } from '../../lib/cursos';
+import { portalActivo, respuestasSinLeer } from '../../lib/portal';
+import { getSql, ensurePortal } from '../../lib/db';
 
 interface Props {
   title: string;
   nombre?: string | null;
-  activa?: 'turnos' | 'registro' | 'recomendaciones' | 'cursos';
+  activa?: 'turnos' | 'registro' | 'recomendaciones' | 'cursos' | 'mensajes';
+  /** Con el portal prendido, para marcar "Mensajes" si Ceci respondió. */
+  pacienteId?: string | null;
   /** Link personal de un curso (sin sesión): mismo diseño, sin pestañas ni "Salir". */
   sinSesion?: boolean;
   /** Título grande; por defecto "Hola, <nombre>" o "Entrá a tu cuenta". */
   encabezado?: string;
 }
-const { title, nombre, activa, sinSesion = false, encabezado } = Astro.props;
+const { title, nombre, activa, sinSesion = false, encabezado, pacienteId } = Astro.props;
+let sinLeer = 0;
+if (pacienteId && portalActivo() && activa !== 'mensajes') {
+  try {
+    const sql = getSql();
+    await ensurePortal(sql);
+    sinLeer = await respuestasSinLeer(sql, pacienteId);
+  } catch { /* sin el punto: no rompe la página */ }
+}
 const primerNombre = nombre ? nombre.trim().split(/\s+/)[0] : null;
 // Pestañas según lo prendido: el perfil completo (turnos, registro,
 // recomendaciones) y/o Formación (Mis cursos).
@@ -27,6 +39,7 @@ const tabs = [
     ? [
         { id: 'turnos', label: 'Mis turnos', href: '/mi-cuenta' },
         { id: 'registro', label: 'Mi registro', href: '/mi-cuenta/registro' },
+        ...(portalActivo() ? [{ id: 'mensajes', label: 'Mensajes', href: '/mi-cuenta/mensajes' }] : []),
         { id: 'recomendaciones', label: 'Recomendaciones', href: '/mi-cuenta/recomendaciones' },
       ]
     : []),
@@ -45,7 +58,9 @@ const tabs = [
       {primerNombre && !sinSesion && tabs.length > 1 && (
         <nav class="mc__tabs" aria-label="Secciones de tu cuenta">
           {tabs.map((t) => (
-            <a href={t.href} aria-current={t.id === activa ? 'page' : undefined}>{t.label}</a>
+            <a href={t.href} aria-current={t.id === activa ? 'page' : undefined}>
+              {t.label}{t.id === 'mensajes' && sinLeer > 0 && <span class="mc__punto"><span class="sr-only">: {sinLeer === 1 ? '1 respuesta nueva' : `${sinLeer} respuestas nuevas`}</span></span>}
+            </a>
           ))}
         </nav>
       )}
@@ -89,6 +104,7 @@ const tabs = [
     display: inline-block; font-size: 0.78rem; font-weight: 600; padding: 0.2rem 0.65rem; border-radius: 999px;
     background: var(--cream-deep); color: var(--ink-soft); white-space: nowrap;
   }
+  .mc__chip--nueva { background: color-mix(in srgb, var(--clay) 16%, var(--white)); color: var(--clay-deep); }
   .mc__chip--ok { background: color-mix(in srgb, var(--sage) 18%, var(--white)); color: var(--sage-deep); }
   .mc__acciones { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.9rem; }
   .mc__pre { white-space: pre-line; line-height: 1.65; margin: 0.5rem 0 0; }
@@ -136,4 +152,19 @@ const tabs = [
   .mc-sec { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 0.6rem; }
   .mc-sec legend { font-family: var(--font-serif); font-size: 1.15rem; color: var(--ink); padding: 0; margin-bottom: 0.2rem; }
   .mc [hidden] { display: none !important; }
+  .mc__punto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--clay); margin-left: 0.35rem; vertical-align: super; }
+  /* Fotos que elige la paciente (check-in y mensajes). */
+  .pf-vista { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .pf-vista:empty { display: none; }
+  .pf-mini { position: relative; }
+  .pf-mini img { width: 5.5rem; height: 7rem; object-fit: cover; border-radius: var(--radius-sm); display: block; }
+  .pf-quitar {
+    position: absolute; top: 0.2rem; right: 0.2rem; width: 32px; height: 32px; border-radius: 50%; border: 0;
+    background: rgba(42, 48, 43, 0.75); color: #fff; cursor: pointer; font-size: 0.8rem;
+  }
+  .pf-elegir { position: relative; justify-self: start; cursor: pointer; }
+  .pf-elegir input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .pf-elegir:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+  .pf-elegir:has(input:focus-visible) { outline: 2px solid var(--sage-deep); outline-offset: 2px; }
+
 </style>

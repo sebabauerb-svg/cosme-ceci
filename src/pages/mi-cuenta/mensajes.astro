@@ -1,0 +1,158 @@
+---
+import CuentaShell from '../../components/cuenta/CuentaShell.astro';
+import ConsentPortal from '../../components/cuenta/ConsentPortal.astro';
+import { getSql, ensurePortal } from '../../lib/db';
+import { pacienteActual } from '../../lib/cuenta';
+import { mensajesDe, planesParaMensaje, portalActivo } from '../../lib/portal';
+import { AVISO_REACCION, MAX_FOTOS_ENVIO, PLAZO_RESPUESTA } from '../../data/registro';
+import { site } from '../../data/site';
+
+// Mensajes con Ceci (portal, dic-2026): una conversación por paciente. No es
+// chat en vivo ni canal de urgencias. Ceci responde desde la ficha del panel.
+export const prerender = false;
+// Apagado: a la home. (Astro.rewrite('/404') da 500: la 404 es estática y esta ruta no.)
+if (!portalActivo()) return Astro.redirect('/');
+Astro.response.headers.set('cache-control', 'no-store');
+
+const sql = getSql();
+await ensurePortal(sql);
+const p = await pacienteActual(sql, Astro.cookies);
+if (!p) return Astro.redirect('/mi-cuenta');
+const c = (await sql`select portal_consentimiento_at from pacientes where id = ${p.id}`) as any[];
+const consintio = !!c[0]?.portal_consentimiento_at;
+const mensajes = consintio ? await mensajesDe(sql, p.id) : [];
+const planes = consintio ? await planesParaMensaje(sql, p.id) : [];
+// Al abrir la conversación, las respuestas de Ceci quedan leídas.
+if (consintio) await sql`update mensajes_paciente set leido_at = now() where paciente_id = ${p.id} and autor = 'ceci' and leido_at is null`;
+
+const dia = (d: string | Date) =>
+  new Date(d).toLocaleDateString('es-UY', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Montevideo' });
+const hora = (d: string | Date) =>
+  new Date(d).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Montevideo' });
+// Agrupa por día para el separador.
+let diaAnterior = '';
+const conDia = mensajes.map((m) => {
+  const d = dia(m.created_at);
+  const nuevo = d !== diaAnterior;
+  diaAnterior = d;
+  return { ...m, dia: nuevo ? d : null };
+});
+---
+
+<CuentaShell title="Mensajes con Ceci" nombre={p.nombre} activa="mensajes" pacienteId={p.id} encabezado="Mensajes con Ceci">
+  {!consintio ? (
+    <ConsentPortal />
+  ) : (
+    <>
+      <div class="mg-hilo" aria-label="Conversación con Ceci">
+        {conDia.length ? conDia.map((m) => (
+          <>
+            {m.dia && <p class="mg-dia">{m.dia}</p>}
+            <article class={`mg-burb ${m.autor === 'ceci' ? 'mg-burb--ceci' : 'mg-burb--yo'}`}>
+              <span class="mg-quien">{m.autor === 'ceci' ? 'Ceci' : 'Vos'}{m.sobre ? ` · sobre ${m.sobre}` : ''}</span>
+              <p class="mc__pre">{m.texto}</p>
+              {(m.fotos ?? []).length > 0 && (
+                <div class="mg-fotos">{(m.fotos as string[]).map((id) => (
+                  <a href={`/api/cuenta/foto?id=${id}`} target="_blank" rel="noopener"><img src={`/api/cuenta/foto?id=${id}&t=mini`} alt="Tu foto" loading="lazy" /></a>
+                ))}</div>
+              )}
+              <span class="mg-hora">{hora(m.created_at)}</span>
+            </article>
+          </>
+        )) : (
+          <p class="mc__vacio">Todavía no hay mensajes. Si tenés una duda sobre tu tratamiento o tus indicaciones para casa, escribile a Ceci acá.</p>
+        )}
+      </div>
+
+      <div class="mc__card" id="escribir">
+        <div id="mg-ok" class="mc__ok" role="status" hidden></div>
+        <div id="mg-alert" class="mc__alert" role="alert" hidden></div>
+        <form id="mg-form" class="mc-form" novalidate>
+          {planes.length > 0 && (
+            <fieldset class="mc-sec">
+              <legend>¿Sobre qué es?</legend>
+              <div class="mc-ops">
+                {planes.map((pl, i) => <label><input type="radio" name="plan" value={pl.id} checked={i === 0} /> {pl.tratamiento}</label>)}
+                <label><input type="radio" name="plan" value="" /> Otra cosa</label>
+              </div>
+            </fieldset>
+          )}
+          <label class="mc-campo">Tu mensaje
+            <textarea name="texto" rows="4" maxlength="2000" required placeholder="Escribile a Ceci…"></textarea>
+          </label>
+          <div class="mc-sec">
+            <div class="pf-vista" id="mg-vista"></div>
+            <label class="btn btn--ghost pf-elegir">Sumar una foto <span class="mc-ayuda">(hasta {MAX_FOTOS_ENVIO})</span><input type="file" id="mg-fotos" accept="image/*" multiple /></label>
+          </div>
+          <button type="submit" class="btn btn--primary">Enviar</button>
+          <p class="mc-ayuda">{PLAZO_RESPUESTA} No es un canal de urgencias y no reemplaza la consulta. {AVISO_REACCION} <a href={`https://wa.me/${site.contacto.whatsapp}`} target="_blank" rel="noopener">WhatsApp: {site.contacto.whatsappDisplay}</a></p>
+        </form>
+      </div>
+    </>
+  )}
+</CuentaShell>
+
+<script type="application/json" id="mg-config" set:html={JSON.stringify({ max: MAX_FOTOS_ENVIO })} />
+
+<script>
+  import { selectorFotos, subirFotos } from '../../scripts/fotos-paciente';
+  const form = document.getElementById('mg-form') as HTMLFormElement | null;
+  if (form) {
+    const cfg = JSON.parse(document.getElementById('mg-config')!.textContent || '{}');
+    const elegidas = selectorFotos(document.getElementById('mg-fotos') as HTMLInputElement, document.getElementById('mg-vista')!, cfg.max);
+    const alerta = document.getElementById('mg-alert')!;
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      alerta.hidden = true;
+      const texto = (form.elements.namedItem('texto') as HTMLTextAreaElement).value.trim();
+      if (!texto) { alerta.textContent = 'Escribí tu mensaje.'; alerta.hidden = false; return; }
+      const btn = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+      btn.disabled = true; btn.textContent = 'Enviando…';
+      try {
+        const plan = form.querySelector<HTMLInputElement>('input[name="plan"]:checked')?.value || null;
+        const res = await fetch('/api/cuenta/portal', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ accion: 'mensaje', texto, plan_id: plan }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) throw new Error(d.error || 'No pudimos enviarlo. Probá de nuevo.');
+        const fotos = elegidas();
+        if (fotos.length) btn.textContent = 'Subiendo fotos…';
+        const errFotos = fotos.length ? await subirFotos(fotos, { mensaje_id: d.mensaje_id }) : null;
+        try { if (errFotos) sessionStorage.setItem('mg-err', errFotos); } catch { /* sin storage */ }
+        location.reload();
+      } catch (e) {
+        alerta.textContent = (e as Error).message; alerta.hidden = false;
+        btn.disabled = false; btn.textContent = 'Enviar';
+      }
+    });
+    try {
+      const err = sessionStorage.getItem('mg-err');
+      if (err) {
+        sessionStorage.removeItem('mg-err');
+        alerta.textContent = `Tu mensaje llegó, pero una foto no se pudo subir: ${err}`; alerta.hidden = false;
+      }
+    } catch { /* sin storage */ }
+    // La conversación abre en lo último.
+    document.querySelector('.mg-hilo > article:last-of-type')?.scrollIntoView({ block: 'center' });
+  }
+</script>
+
+<style is:global>
+  .mg-hilo { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1.4rem; }
+  .mg-dia { text-align: center; font-size: 0.8rem; color: var(--ink-soft); margin: 0.6rem 0 0; }
+  .mg-dia::first-letter { text-transform: uppercase; }
+  .mg-burb {
+    max-width: min(85%, 30rem); padding: 0.7rem 0.95rem; border-radius: var(--radius); display: grid; gap: 0.25rem;
+    overflow-wrap: anywhere;
+  }
+  .mg-burb .mc__pre { margin: 0; }
+  .mg-burb--yo { align-self: flex-end; background: var(--sage-deep); color: var(--white); border-bottom-right-radius: 6px; }
+  .mg-burb--yo .mc__pre, .mg-burb--yo .mg-quien, .mg-burb--yo .mg-hora { color: var(--white); }
+  .mg-burb--ceci { align-self: flex-start; background: var(--white); border: 1px solid var(--sand); border-bottom-left-radius: 6px; }
+  .mg-quien { font-size: 0.75rem; font-weight: 600; opacity: 0.85; }
+  .mg-burb--ceci .mg-quien { color: var(--clay-deep); opacity: 1; }
+  .mg-hora { font-size: 0.72rem; opacity: 0.75; justify-self: end; }
+  .mg-fotos { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.3rem; }
+  .mg-fotos img { width: 5rem; height: 6.4rem; object-fit: cover; border-radius: var(--radius-sm); display: block; }
+</style>
