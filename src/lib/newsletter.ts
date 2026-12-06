@@ -145,7 +145,10 @@ export type FotosEnvio = { cabecera: FotoId; porEntrada: Record<string, FotoId> 
 export function htmlNewsletter(o: { intro?: string | null; entradas: EntradaNl[]; base: string; linkBaja: string; fotos: FotosEnvio; baseImg?: string }) {
   const img = o.baseImg || baseImagenes();
   return renderNewsletter({
-    preheader: o.entradas.map((e) => e.titulo).join(' · '),
+    // Sin novedades (mail solo con el texto de Ceci), la bandeja muestra el comienzo del texto.
+    preheader: o.entradas.length
+      ? o.entradas.map((e) => e.titulo).join(' · ')
+      : (o.intro || '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim().slice(0, 140),
     intro: o.intro,
     entradas: o.entradas.map((e) => {
       const foto = o.fotos.porEntrada[e.slug];
@@ -287,10 +290,13 @@ export async function enviarTanda(sql: any, envioId: string, base: string) {
   const env = ((await sql`select * from newsletter_envios where id = ${envioId}`) as any[])[0];
   if (!env) throw new Error('El envío no existe');
   const todas = await entradasPublicadas();
-  const entradas = (env.entradas as string[])
+  const entradas = ((env.entradas as string[]) || [])
     .map((s) => todas.find((e) => e.slug === s))
     .filter((e): e is EntradaNl => !!e);
-  if (!entradas.length) throw new Error('Las novedades de este envío ya no están publicadas');
+  // Un envío puede ser solo texto (sin novedades); si tenía novedades, tienen que seguir publicadas.
+  const pedidas = (env.entradas as string[]) || [];
+  if (pedidas.length && !entradas.length) throw new Error('Las novedades de este envío ya no están publicadas');
+  if (!entradas.length && !(env.intro || '').trim()) throw new Error('El envío no tiene texto ni novedades');
   const fotos = leerFotos(env.fotos, entradas.map((e) => e.slug));
 
   let cupo = await cupoHoy(sql);

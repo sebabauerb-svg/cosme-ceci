@@ -95,16 +95,17 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       return json({ ok: true, ...r, ...(await resumen(sql)) });
     }
 
-    // Armado del mail: 1 a 3 novedades ya publicadas, en el orden elegido.
+    // Armado del mail: el texto de Ceci y, opcional, hasta 3 novedades ya publicadas, en el orden elegido.
     const publicadas = await entradasPublicadas();
     const slugs: string[] = Array.isArray(b?.entradas) ? [...new Set(b.entradas as unknown[])].filter((s): s is string => typeof s === 'string') : [];
     const entradas = slugs.map((s) => publicadas.find((e) => e.slug === s)).filter((e): e is EntradaNl => !!e);
-    if (!entradas.length || entradas.length !== slugs.length)
-      return json({ ok: false, error: 'Elegí entre 1 y 3 novedades publicadas.' }, 400);
+    if (entradas.length !== slugs.length)
+      return json({ ok: false, error: 'Alguna de las novedades elegidas ya no está publicada.' }, 400);
     if (entradas.length > MAX_ENTRADAS) return json({ ok: false, error: `Como máximo ${MAX_ENTRADAS} novedades por envío.` }, 400);
     const asunto = typeof b?.asunto === 'string' ? b.asunto.trim().replace(/\s+/g, ' ').slice(0, 120) : '';
-    const intro = typeof b?.intro === 'string' ? b.intro.trim().slice(0, 2000) : '';
+    const intro = typeof b?.intro === 'string' ? b.intro.trim().slice(0, 8000) : '';
     if (!asunto) return json({ ok: false, error: 'Falta el asunto.' }, 400);
+    if (!entradas.length && !intro) return json({ ok: false, error: 'Escribí el texto del mail o elegí alguna novedad.' }, 400);
     const fotos = leerFotos(b?.fotos, slugs);
 
     if (accion === 'vista') {
