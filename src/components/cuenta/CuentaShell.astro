@@ -75,9 +75,13 @@ const conTabs = !!primerNombre && !sinSesion && tabs.length > 1;
       )}
       <slot />
       {primerNombre && !sinSesion && (
-        <form method="post" action="/api/cuenta/salir" class="mc__salir">
-          <button type="submit" class="mc__link">Salir de mi cuenta</button>
-        </form>
+        <div class="mc__pie">
+          {perfilActivo() && <a class="mc__link" href="/mi-cuenta/datos">Mis datos</a>}
+          {perfilActivo() && <a class="mc__link" href="/mi-cuenta/ayuda">Cómo usar tu cuenta</a>}
+          <form method="post" action="/api/cuenta/salir">
+            <button type="submit" class="mc__link">Salir de mi cuenta</button>
+          </form>
+        </div>
       )}
     </div>
   </main>
@@ -168,6 +172,8 @@ const conTabs = !!primerNombre && !sinSesion && tabs.length > 1;
     padding: 0.85rem 1.1rem; margin-bottom: 1.2rem; font-size: 0.92rem;
   }
   .mc__salir { text-align: center; margin-top: 2.4rem; }
+  .mc__pie { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 1.2rem; margin-top: 2.4rem; }
+  .mc__pie a.mc__link { display: inline-flex; align-items: center; }
   .mc__link {
     background: none; border: 0; padding: 0.5rem; font: inherit; font-size: 0.9rem; color: var(--ink-soft);
     text-decoration: underline; cursor: pointer; min-height: 44px;

@@ -14,7 +14,7 @@ export type Imagen = { src: string; alt: string };
 
 export const imagenes = {
   /** Hero: imagen vertical ~3:4 (ej. 1200×1600). Vacío → composición abstracta. */
-  hero: { src: '/hero.jpg', alt: 'Cecilia analizando la piel de una paciente en consulta' } as Imagen,
+  hero: { src: '/hero.jpg', alt: 'Cecilia analizando la piel en una consulta' } as Imagen,
 
   /** Galería "El espacio": 3 a 6 imágenes del consultorio o tratamientos (~4:5). */
   espacio: [

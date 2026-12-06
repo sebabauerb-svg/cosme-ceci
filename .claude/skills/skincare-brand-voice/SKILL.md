@@ -34,6 +34,11 @@ por encima de las recetas mágicas.
 - Mantener el registro clínico de la marca: "Cosmetología Médica", "diagnóstico", "evaluación
   clínica", "historia clínica estética" (es una decisión tomada; ver `skincare-legal-guardrails`).
 - CTAs claros y elegantes: "Agendá tu valoración", "Coordinemos tu consulta".
+- **Lenguaje neutro de género** (pedido de Sebas, dic-2026: atiende hombres y mujeres). Al
+  hablarle al paciente, nada de adjetivos en femenino: "tu sesión queda abierta" (no "quedás
+  conectada"), "te damos la bienvenida" (no "bienvenida"), "por tu cuenta" (no "sola"). Para
+  hablar de los pacientes: "el paciente", "los pacientes", "estudiantes", "personas suscriptas"
+  (no "la paciente", "las pacientes", "alumnas", "clientas", "suscriptas"). Ceci sí es "ella".
 
 ## Qué NO
 

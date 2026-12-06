@@ -53,7 +53,7 @@ export const GET: APIRoute = async ({ cookies, url }) => {
       return new Response('﻿' + csv, {
         headers: {
           'content-type': 'text/csv; charset=utf-8',
-          'content-disposition': `attachment; filename="suscriptas-newsletter-${hoy}.csv"`,
+          'content-disposition': `attachment; filename="suscripciones-newsletter-${hoy}.csv"`,
           'cache-control': 'no-store',
         },
       });

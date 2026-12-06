@@ -26,7 +26,8 @@ const puerto = process.env.LOCAL_DB_PORT || '5544';
 const base = spawn(process.execPath, [path.join(aqui, 'db-server.mjs'), path.join(raiz, 'supabase/migrations'), path.join(datos, 'pgdata'), puerto], { cwd: raiz, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((ok, mal) => {
   base.stdout.on('data', (d) => { if (String(d).includes('base-local-lista')) ok(); });
-  base.on('exit', (c) => mal(new Error('La base local no arrancó (código ' + c + ')')));
+  // Si la PC se apagó con el servidor prendido, la base local puede quedar dañada.
+  base.on('exit', (c) => mal(new Error(`La base local no arrancó (código ${c}). Si la PC se apagó con el servidor prendido, borrá la carpeta .local-dev/pgdata y probá de nuevo (se pierden solo los datos de prueba).`)));
 });
 
 const sitio = spawn(process.execPath, ['--import', pathToFileURL(path.join(aqui, 'preload.mjs')).href, path.join(raiz, 'node_modules/astro/bin/astro.mjs'), 'dev', ...process.argv.slice(2)], {

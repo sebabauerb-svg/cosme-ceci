@@ -17,7 +17,7 @@
  */
 export const LECTURA_INICIAL: Record<string, Record<string, string>> = {
   'aprende-a-ver-tu-ser': {
-    m1: `Bienvenida a *Aprende a Ver tu Ser*. Soy Cecilia Gutiérrez, cosmetóloga médica. En la consulta veo un patrón que se repite: personas que invierten mucho dinero y tiempo en productos, pero cuya piel se ve cada vez más apagada, reactiva o congestionada.
+    m1: `Te doy la bienvenida a *Aprende a Ver tu Ser*. Soy Cecilia Gutiérrez, cosmetóloga médica. En la consulta veo un patrón que se repite: personas que invierten mucho dinero y tiempo en productos, pero cuya piel se ve cada vez más apagada, reactiva o congestionada.
 
 A eso lo llamo **la ilusión del exceso**: creer que sumar diez pasos por día equivale a cuidar mejor la piel.
 

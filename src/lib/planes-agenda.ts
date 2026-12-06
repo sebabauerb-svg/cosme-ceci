@@ -98,7 +98,7 @@ export async function planesDePaciente(sql: any, pacienteId: string): Promise<Pl
 /** Por qué no puede agendar (para mostrarle algo claro). */
 export function motivoNoAgenda(p: PlanPaciente): string | null {
   if (p.puedeAgendar) return null;
-  if (!p.habilitado) return 'Ceci todavía no habilitó este tratamiento para que agendes sola. Si ya lo pagaste, escribile.';
+  if (!p.habilitado) return 'Ceci todavía no habilitó este tratamiento para que agendes por tu cuenta. Si ya lo pagaste, escribile.';
   if (p.estado !== 'en_curso') return 'Este tratamiento está en pausa. Para retomarlo, escribile a Ceci.';
   if (p.sesiones == null) return 'Para agendar, Ceci tiene que cargar cuántas sesiones incluye. Escribile.';
   if (p.restantes === 0) return 'Ya agendaste o hiciste todas las sesiones de este tratamiento.';
@@ -136,7 +136,7 @@ export async function agendarSesion(
   const duracion = await duracionDeTurno(sql, sedeKey, fecha, hora);
   if (duracion == null) return { ok: false, status: 409, error: 'Ese horario ya no está disponible. Elegí otro.' };
 
-  const nota = `Sesión de ${plan.tratamiento} (agendada por la paciente desde su cuenta, plan pago)`;
+  const nota = `Sesión de ${plan.tratamiento} (agendada por el paciente desde su cuenta, plan pago)`;
   let ins: any[];
   try {
     ins = (await sql`
@@ -188,7 +188,7 @@ async function avisarSesionAgendada(
   const ev = await crearEventoReserva({
     resumen: `${servicio} — ${p.nombre}`,
     descripcion: [
-      `Servicio: ${servicio} (paquete pago, agendada por la paciente)`,
+      `Servicio: ${servicio} (paquete pago, agendada por el paciente)`,
       `Sede: ${sedeConDireccion(sede)}`,
       `Cliente: ${p.nombre}`,
       p.telefono ? `WhatsApp: ${p.telefono}` : '',

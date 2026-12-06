@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getSql, ensurePerfil } from '../../../lib/db';
-import { canjearAcceso, crearSesion, cuentaActiva, rutaDestino, tokenFormaOk } from '../../../lib/cuenta';
+import { canjearAcceso, crearSesion, cuentaActiva, faltanDatos, perfilActivo, rutaDestino, tokenFormaOk } from '../../../lib/cuenta';
 
 export const prerender = false;
 
@@ -22,6 +22,11 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const a = await canjearAcceso(sql, b.t);
     if (!a) return json({ ok: false, error: 'Este link ya se usó o venció. Pedí uno nuevo.' }, 410);
     await crearSesion(sql, cookies, a.pacienteId);
+    // La primera vez (o si su ficha tiene el nombre incompleto), primero sus datos.
+    if (perfilActivo()) {
+      const f = (await sql`select nombre, telefono, datos_at::text as datos_at from pacientes where id = ${a.pacienteId}`) as any[];
+      if (f[0] && faltanDatos(f[0])) return json({ ok: true, ir: '/mi-cuenta/datos' });
+    }
     return json({ ok: true, ir: rutaDestino(a.destino) });
   } catch (err) {
     console.error('cuenta/entrar', err);

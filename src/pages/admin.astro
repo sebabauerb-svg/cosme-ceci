@@ -78,7 +78,7 @@ const ESTADO = [
   { nombre: 'Aviso "te toca volver"', detalle: 'Mensaje automático a quienes consultaron hace 1 o 2 meses', on: process.env.VUELTA_ACTIVA === 'true' },
   { nombre: 'Mi cuenta para pacientes', detalle: 'Registro y perfil de pacientes en la web', on: perfilActivo() },
   { nombre: 'Mensajes y check-in de pacientes', detalle: 'Te escriben y te cuentan cómo vienen desde Mi cuenta (necesita Mi cuenta prendida)', on: portalActivo() },
-  { nombre: 'Avisos por mail de los mensajes', detalle: '"Te escribió" a vos y "Ceci te respondió" a ella, sin el contenido', on: avisosPortalActivos() },
+  { nombre: 'Avisos por mail de los mensajes', detalle: '"Te escribió" a vos y "Ceci te respondió" al paciente, sin el contenido', on: avisosPortalActivos() },
   { nombre: 'Venta de cursos', detalle: 'Inscripciones en /formacion', on: formacionActiva() },
   { nombre: 'Publicar novedades desde el panel', detalle: 'Guardar y publicar entradas del blog', on: editorNovedades },
 ];
@@ -244,7 +244,7 @@ if (authed) {
 
           <section class="card" data-tab="agenda">
             <h2>Tu disponibilidad</h2>
-            <p class="muted">Elegí un lugar, tocá los días del calendario y abrí tus horarios. Las clientas solo verán lo que dejes abierto.</p>
+            <p class="muted">Elegí un lugar, tocá los días del calendario y abrí tus horarios. Tus pacientes solo ven lo que dejes abierto.</p>
 
             <div class="sedes-tabs" id="sedes-tabs">
               {SEDES.map((s, i) => (
@@ -351,7 +351,7 @@ if (authed) {
                 <fieldset class="pr-grupo">
                   <legend>{g.grupo}</legend>
                   {g.grupo === 'Formación' && (
-                    <p class="muted pr-nota">Precio final que paga la alumna por Mercado Pago, en las cuotas que permita tu cuenta. Conviene que el pack valga menos que los dos cursos por separado.</p>
+                    <p class="muted pr-nota">Precio final que se paga por Mercado Pago, en las cuotas que permita tu cuenta. Conviene que el pack valga menos que los dos cursos por separado.</p>
                   )}
                   {g.items.map((it) => (
                     <div class="pr-item" data-clave={it.clave}>
@@ -473,7 +473,7 @@ if (authed) {
                 </select>
               </label>
               <label class="gs-filtro gs-filtro--buscar">Buscar
-                <input type="search" id="gs-buscar" placeholder="Nombre de la paciente" />
+                <input type="search" id="gs-buscar" placeholder="Nombre del paciente" />
               </label>
             </div>
             <div id="gs-mover-dia" class="gs-mdia" hidden></div>
@@ -563,7 +563,7 @@ if (authed) {
 
           <section class="card" data-tab="newsletter">
             <h2>Newsletter</h2>
-            <p class="muted">Mandá por email las novedades que ya están en la web a quienes pidieron recibirlas. Les llega a todas las suscriptas que no se dieron de baja.</p>
+            <p class="muted">Mandá por email las novedades que ya están en la web a quienes pidieron recibirlas. Les llega a todas las personas suscriptas que no se dieron de baja.</p>
             <div id="nl-resumen" class="nl-resumen"><p class="ag-vacia">Cargando…</p></div>
 
             <form id="nl-form" class="nl-form" hidden>
@@ -608,7 +608,7 @@ if (authed) {
             <div id="nl-envios"></div>
 
             <details class="sus" id="sus">
-              <summary><h3>Suscriptas</h3><span class="nv-ayuda">Ver la lista, buscar y descargar</span></summary>
+              <summary><h3>Suscripciones</h3><span class="nv-ayuda">Ver la lista, buscar y descargar</span></summary>
               <div class="sus__filtros">
                 <label class="nv-campo sus__q">Buscar
                   <input type="search" id="sus-q" placeholder="parte del email" autocomplete="off" />
@@ -616,7 +616,7 @@ if (authed) {
                 <label class="nv-campo">Estado
                   <select id="sus-estado">
                     <option value="">Todas</option>
-                    <option value="confirmado">Suscriptas</option>
+                    <option value="confirmado">Activas</option>
                     <option value="baja">Bajas</option>
                   </select>
                 </label>
@@ -2043,7 +2043,7 @@ if (authed) {
       }
       if (r.cambiosPaciente > 0) {
         const nota = document.createElement('span'); nota.className = 'gs-nota';
-        nota.textContent = r.cambiosPaciente === 1 ? 'la paciente lo cambió de horario' : `la paciente lo cambió ${r.cambiosPaciente} veces`;
+        nota.textContent = r.cambiosPaciente === 1 ? 'el paciente lo cambió de horario' : `el paciente lo cambió ${r.cambiosPaciente} veces`;
         servicio.append(' · ', nota);
       }
 
@@ -2724,7 +2724,7 @@ if (authed) {
     const csv = document.getElementById('sus-csv') as HTMLAnchorElement;
     const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
     const fmt = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('es-UY', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Montevideo' }) : '—';
-    const ESTADO: Record<string, string> = { confirmado: 'Suscripta', pendiente: 'Sin confirmar', baja: 'Baja' };
+    const ESTADO: Record<string, string> = { confirmado: 'Activa', pendiente: 'Sin confirmar', baja: 'Baja' };
     const ORIGEN: Record<string, string> = { blog: 'Novedades', home: 'Inicio', reserva: 'Al reservar' };
     type Sus = { id: string; email: string; estado: string; origen: string | null; created_at: string; confirmado_at: string | null; baja_at: string | null };
     let filas: Sus[] = [];
@@ -2738,9 +2738,9 @@ if (authed) {
     };
 
     function pintar() {
-      if (!filas.length) { lista!.innerHTML = '<p class="ag-vacia">No hay suscriptas con ese filtro.</p>'; return; }
+      if (!filas.length) { lista!.innerHTML = '<p class="ag-vacia">No hay personas suscriptas con ese filtro.</p>'; return; }
       lista!.innerHTML = `<p class="nv-ayuda">${filas.length} ${filas.length === 1 ? 'persona' : 'personas'}</p>
-        <div class="sus__tabla" role="table" aria-label="Suscriptas">
+        <div class="sus__tabla" role="table" aria-label="Suscripciones">
           <div class="sus__fila sus__fila--head" role="row"><span role="columnheader">Email</span><span role="columnheader">Estado</span><span role="columnheader">Origen</span><span role="columnheader">Alta</span><span role="columnheader">Desde</span><span></span></div>
           ${filas.map((f) => `<div class="sus__fila" role="row" data-id="${esc(f.id)}">
             <span class="sus__email" role="cell">${esc(f.email)}</span>

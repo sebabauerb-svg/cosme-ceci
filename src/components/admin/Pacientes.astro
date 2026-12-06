@@ -65,7 +65,7 @@ const config = {
 
   <!-- ============ FICHA ============ -->
   <div id="pc-ficha-vista" class="pc-col" hidden>
-    <button type="button" class="pc-volver" id="pc-volver">← Todas las pacientes</button>
+    <button type="button" class="pc-volver" id="pc-volver">← Todos los pacientes</button>
     <div id="pc-cabecera" class="pc-col"></div>
 
     <div class="pc-tabs" role="tablist" aria-label="Secciones de la ficha" id="pc-tabs">
@@ -150,7 +150,7 @@ const config = {
       <div class="nv-campo"><span>Tolerancia</span>
         <div class="pc-ops" id="ps-tol" data-uno></div>
       </div>
-      <label class="nv-campo">Indicaciones para casa <span class="nv-ayuda">(la paciente las ve en su cuenta, con la fecha de esta sesión)</span>
+      <label class="nv-campo">Indicaciones para casa <span class="nv-ayuda">(el paciente las ve en su cuenta, con la fecha de esta sesión)</span>
         <textarea id="ps-casa" rows="2" maxlength="2000"></textarea>
       </label>
       <label class="nv-campo">Cómo encontraste la piel <span class="nv-ayuda">(evolución desde la sesión anterior)</span>
@@ -256,7 +256,7 @@ const config = {
         case 'enviado': return `Ya se le mandó el ${fmt(e.fecha)} por la consulta del ${fmt(e.consulta)}.`;
         case 'vencido': return `No se manda: su última consulta (${fmt(e.consulta)}) fue hace más de dos meses.`;
         case 'apagado': return 'Apagado para esta paciente.';
-        case 'baja': return `Ella pidió no recibirlo (${fmt(e.desde)}).`;
+        case 'baja': return `Pidió no recibirlo (${fmt(e.desde)}).`;
         case 'sin-contacto': return 'No se puede mandar: la ficha no tiene email.';
         default: return '';
       }
@@ -297,7 +297,7 @@ const config = {
         const c = chipVuelta(p.estado);
         if (c) chips.push(`<span class="pc-chip ${c[1]}">${esc(c[0])}</span>`);
         if (p.alertas) chips.push('<span class="pc-chip is-alerta">Alertas</span>');
-        if (p.alumna) chips.push('<span class="pc-chip is-ok">Alumna</span>');
+        if (p.alumna) chips.push('<span class="pc-chip is-ok">Estudiante</span>');
         if (p.escribio) chips.push('<span class="pc-chip is-nueva">Te escribió</span>');
         // Una alumna que nunca vino a consulta no necesita el consentimiento clínico.
         if (!p.consentimiento && !(p.alumna && !p.consultas)) chips.push('<span class="pc-chip is-warn">Sin consentimiento</span>');
@@ -464,8 +464,8 @@ const config = {
       const a = seg.anamnesis ?? {};
       const cont = $('pc-anamnesis');
       cont.innerHTML = `
-        <p class="nv-ayuda">Lo que la paciente cuenta en la consulta. Las precauciones marcadas aparecen arriba, en "Tener en cuenta". ${seg.anamnesis_at ? 'Última revisión: ' + esc(fmt(seg.anamnesis_at)) + '.' : ''}</p>
-        <div class="nv-campo"><span>Antecedentes y precauciones <span class="nv-ayuda">(declarados por la paciente)</span></span>${ops('antecedentes', cfg.antecedentes, a.antecedentes, false, true)}</div>
+        <p class="nv-ayuda">Lo que el paciente cuenta en la consulta. Las precauciones marcadas aparecen arriba, en "Tener en cuenta". ${seg.anamnesis_at ? 'Última revisión: ' + esc(fmt(seg.anamnesis_at)) + '.' : ''}</p>
+        <div class="nv-campo"><span>Antecedentes y precauciones <span class="nv-ayuda">(declarados por el paciente)</span></span>${ops('antecedentes', cfg.antecedentes, a.antecedentes, false, true)}</div>
         <div class="pc-dos">
           <label class="nv-campo">Alergias<input type="text" id="an-alergias" maxlength="300" value="${esc(a.alergias ?? '')}" /></label>
           <label class="nv-campo">Medicación actual<input type="text" id="an-medicacion" maxlength="300" value="${esc(a.medicacion ?? '')}" /></label>
@@ -531,10 +531,10 @@ const config = {
             </dl>
             ${p.estado !== 'terminado' ? `<div class="pl-hab">
               ${p.habilitado_at
-                ? `<span class="pc-chip is-ok">Agenda sola sus sesiones</span><span class="nv-ayuda">Habilitado el ${esc(fmt(p.habilitado_at))}${p.habilitado_por === 'compra' ? ' (compra online)' : ''}.</span>
+                ? `<span class="pc-chip is-ok">Agenda sus sesiones por su cuenta</span><span class="nv-ayuda">Habilitado el ${esc(fmt(p.habilitado_at))}${p.habilitado_por === 'compra' ? ' (compra online)' : ''}.</span>
                    <button type="button" class="pc-link pl-hab-btn" data-hab="0">Quitar</button>`
-                : `<span class="pc-chip">${p.compra_id ? 'Compra online: falta habilitar' : 'No agenda sola'}</span>
-                   <span class="nv-ayuda">Cuando esté contratado y pago, habilitalo: ella agenda las sesiones que le quedan desde su cuenta, sin seña.${p.sesiones ? '' : ' Antes cargá cuántas sesiones incluye.'}</span>
+                : `<span class="pc-chip">${p.compra_id ? 'Compra online: falta habilitar' : 'No agenda por su cuenta'}</span>
+                   <span class="nv-ayuda">Cuando esté contratado y pago, habilitalo: el paciente agenda las sesiones que le quedan desde su cuenta, sin seña.${p.sesiones ? '' : ' Antes cargá cuántas sesiones incluye.'}</span>
                    <button type="button" class="btn btn--ghost btn--sm pl-hab-btn" data-hab="1"${p.sesiones ? '' : ' disabled'}>Habilitar: está pago</button>`}
               <span class="guardar__msg pl-hab-msg" role="status"></span>
             </div>` : ''}
@@ -665,7 +665,7 @@ const config = {
       const turnos = seg.turnos as any[];
       cont.innerHTML = `
         <p class="nv-ayuda">Antes y después para comparar. Solo se ven con la sesión del panel abierta: nunca quedan en un link público.</p>
-        <div class="pc-espacio"><span class="pc-bar pc-bar--ancha"><i style="width:${pct}%"></i></span><span class="pc-resumen">Fotos de todas las pacientes: ${seg.fotosMB} MB de ${seg.topeMB} MB</span></div>
+        <div class="pc-espacio"><span class="pc-bar pc-bar--ancha"><i style="width:${pct}%"></i></span><span class="pc-resumen">Fotos de todos los pacientes: ${seg.fotosMB} MB de ${seg.topeMB} MB</span></div>
         <div class="pc-subir pc-col">
           <label class="nv-campo">Foto<input type="file" id="ft-archivo" accept="image/*" /></label>
           <div class="pc-dos">
@@ -707,8 +707,8 @@ const config = {
     const fotosHtml = (ids: string[] | null | undefined, borrar = true) => (ids ?? []).length
       ? `<div class="pc-fotos pc-fotos--chicas">${(ids as string[]).map((id) => `
           <figure class="pc-foto">
-            <a href="/api/admin/foto?id=${esc(id)}" target="_blank" rel="noopener"><img src="/api/admin/foto?id=${esc(id)}&t=mini" alt="Foto que mandó ella" loading="lazy" /></a>
-            ${borrar ? `<figcaption><span>La mandó ella</span><button type="button" class="pc-link pc-link--peligro" data-borrar-foto-pac="${esc(id)}">Borrar</button></figcaption>` : ''}
+            <a href="/api/admin/foto?id=${esc(id)}" target="_blank" rel="noopener"><img src="/api/admin/foto?id=${esc(id)}&t=mini" alt="Foto que mandó el paciente" loading="lazy" /></a>
+            ${borrar ? `<figcaption><span>La mandó el paciente</span><button type="button" class="pc-link pc-link--peligro" data-borrar-foto-pac="${esc(id)}">Borrar</button></figcaption>` : ''}
           </figure>`).join('')}</div>`
       : '';
     /** Botones "Borrar" de fotos que mandó ella (dos toques). */
@@ -750,9 +750,9 @@ const config = {
         ? (reg.tiene_email
           ? '<div class="pc-acciones-linea"><button type="button" class="btn btn--ghost btn--sm" id="rg-invitar">Mandarle el link para completarlo</button></div><span class="guardar__msg" id="rg-msg" role="status"></span>'
           : '<p class="nv-ayuda">Para mandarle el link, cargá su email en Datos.</p>')
-        : '<p class="nv-ayuda">El perfil de pacientes todavía está apagado: ella no puede completarlo hasta que se prenda.</p>';
+        : '<p class="nv-ayuda">El perfil de pacientes todavía está apagado: el paciente no puede completarlo hasta que se prenda.</p>';
       cont.innerHTML = `
-        <p class="nv-ayuda">Lo completa ella desde su cuenta, con sus palabras: cómo siente la piel, qué quiere lograr y qué productos usa, y después de cada sesión un check-in corto (reacciones, si siguió las indicaciones, fotos). Cada registro queda con su fecha para ver la evolución. Ella no ve tus notas clínicas.${reg.consentimiento ? ` Aceptó guardar su registro el ${esc(fmt(reg.consentimiento))}.` : ''}${reg.ultima_entrada ? ` Entró a su cuenta por última vez el ${esc(fmt(reg.ultima_entrada))}.` : ''}</p>
+        <p class="nv-ayuda">Lo completa el paciente desde su cuenta, con sus palabras: cómo siente la piel, qué quiere lograr y qué productos usa, y después de cada sesión un check-in corto (reacciones, si siguió las indicaciones, fotos). Cada registro queda con su fecha para ver la evolución. Ella no ve tus notas clínicas.${reg.consentimiento ? ` Aceptó guardar su registro el ${esc(fmt(reg.consentimiento))}.` : ''}${reg.ultima_entrada ? ` Entró a su cuenta por última vez el ${esc(fmt(reg.ultima_entrada))}.` : ''}</p>
         ${sinVer ? `<div class="pc-acciones-linea"><button type="button" class="btn btn--primary btn--sm" id="rg-visto">Marcar como visto (${sinVer})</button><span class="nv-ayuda">Ella ve "Ceci lo vio" en su historial.</span></div>` : ''}
         ${invitar}
         ${regs.length ? regs.map((r, i) => `
@@ -802,22 +802,22 @@ const config = {
       const sinLeer = msgs.filter((m) => m.autor === 'paciente' && !m.leido_at).length;
       const cuando = (d: string) => new Date(d).toLocaleString('es-UY', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Montevideo' });
       const estado = !por.activo
-        ? '<p class="nv-ayuda">Los mensajes todavía están apagados (PORTAL_MENSAJES_ACTIVO): ella no puede escribirte ni ver respuestas.</p>'
+        ? '<p class="nv-ayuda">Los mensajes todavía están apagados (PORTAL_MENSAJES_ACTIVO): el paciente no puede escribirte ni ver respuestas.</p>'
         : !por.consentimiento
           ? '<p class="nv-ayuda">Todavía no aceptó usar los mensajes desde su cuenta.</p>'
           : '';
       cont.innerHTML = `
-        <p class="nv-ayuda">Lo que te escribe desde su cuenta. <strong>Lo que respondas acá lo ve ella</strong>; tus notas clínicas siguen en Sesiones, solo para vos. ${por.avisos ? 'Al responder, le llega un mail avisando (sin el contenido).' : 'Al responder no le llega ningún mail (los avisos están apagados): lo ve cuando entra a su cuenta.'}</p>
+        <p class="nv-ayuda">Lo que te escribe desde su cuenta. <strong>Lo que respondas acá lo ve el paciente</strong>; tus notas clínicas siguen en Sesiones, solo para vos. ${por.avisos ? 'Al responder, le llega un mail avisando (sin el contenido).' : 'Al responder no le llega ningún mail (los avisos están apagados): lo ve cuando entra a su cuenta.'}</p>
         ${estado}
         ${msgs.length ? `<div class="pc-hilo">${msgs.map((m) => `
           <article class="pc-msj ${m.autor === 'ceci' ? 'pc-msj--ceci' : ''}">
-            <div class="pc-fila-top"><span class="pc-resumen">${m.autor === 'ceci' ? 'Vos' : 'Ella'} · ${esc(cuando(m.created_at))}${m.sobre ? ' · sobre ' + esc(m.sobre) : ''}</span>
+            <div class="pc-fila-top"><span class="pc-resumen">${m.autor === 'ceci' ? 'Vos' : 'Paciente'} · ${esc(cuando(m.created_at))}${m.sobre ? ' · sobre ' + esc(m.sobre) : ''}</span>
               <span class="pc-ops pc-ops--ver">${m.autor === 'paciente' && !m.leido_at ? '<span class="pc-chip is-nueva">Sin leer</span>' : ''}${m.autor === 'ceci' ? (m.leido_at ? '<span class="pc-chip is-ok">Lo leyó</span>' : '<span class="pc-chip">Todavía no lo leyó</span>') : ''}<button type="button" class="pc-link pc-link--peligro" data-borrar-msj="${esc(m.id)}">Borrar</button></span></div>
             <div class="pc-pre">${esc(m.texto)}</div>
             ${fotosHtml(m.fotos)}
           </article>`).join('')}</div>` : '<p class="ag-vacia">Todavía no te escribió.</p>'}
         ${por.activo && (msgs.length || por.consentimiento) ? `
-          <label class="nv-campo">Tu respuesta <span class="nv-ayuda">(la lee ella)</span><textarea id="pm-texto" rows="3" maxlength="4000"></textarea></label>
+          <label class="nv-campo">Tu respuesta <span class="nv-ayuda">(la lee el paciente)</span><textarea id="pm-texto" rows="3" maxlength="4000"></textarea></label>
           <div class="pc-acciones-linea">
             <button type="button" class="btn btn--primary btn--sm" id="pm-responder">Responder</button>
             ${sinLeer ? '<button type="button" class="btn btn--ghost btn--sm" id="pm-leido">Leído, sin responder</button>' : ''}
@@ -873,8 +873,8 @@ const config = {
       campo('recordatorio_activo').disabled = !!bajaDesde && !reactivar;
       if (!bajaDesde) return;
       bajaAviso.innerHTML = reactivar
-        ? 'Se va a reactivar al guardar. Hacelo solo si ella te pidió volver a recibirlo.'
-        : `Ella pidió no recibir este recordatorio (${esc(fmt(bajaDesde))}). <button type="button" class="pc-link" id="pc-reactivar">Me pidió volver a recibirlo</button>`;
+        ? 'Se va a reactivar al guardar. Hacelo solo si te pidió volver a recibirlo.'
+        : `Pidió no recibir este recordatorio (${esc(fmt(bajaDesde))}). <button type="button" class="pc-link" id="pc-reactivar">Me pidió volver a recibirlo</button>`;
       document.getElementById('pc-reactivar')?.addEventListener('click', () => { reactivar = true; campo('recordatorio_activo').checked = true; mostrarBaja(); });
     }
 

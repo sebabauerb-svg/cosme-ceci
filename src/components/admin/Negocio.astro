@@ -91,14 +91,14 @@
         ${m.sinMonto ? `<p class="ng-falta"><strong>${m.sinMonto} ${m.sinMonto === 1 ? 'turno atendido no tiene' : 'turnos atendidos no tienen'} monto cargado</strong> y ${m.sinMonto === 1 ? 'cuenta' : 'cuentan'} como $0. Suelen ser los que marcaste a mano. Para que el resumen sea real, cargá el total de cada turno al atenderlo, en Agenda → Turnos (con “Días pasados” ves las últimas dos semanas).</p>` : ''}
         <p class="ng-clave">${m.total
           ? (sinAgenda > 0
-            ? `<strong>${Math.round((sinAgenda / m.total) * 100)}% de lo del mes entró sin que estuvieras atendiendo</strong> (cursos). Cada alumna nueva suma sin ocupar un turno.`
+            ? `<strong>${Math.round((sinAgenda / m.total) * 100)}% de lo del mes entró sin que estuvieras atendiendo</strong> (cursos). Cada estudiante nuevo suma sin ocupar un turno.`
             : 'Este mes todo lo que entró dependió de tu agenda. Los cursos son la forma de sumar ingresos sin ocupar turnos.')
           : 'Todavía no hay movimientos este mes.'}</p>
 
         <h3 class="ng-h">Pacientes y alcance</h3>
         <div class="ng-kpis">
           <div><strong>${m.turnos}</strong><span>${m.turnos === 1 ? 'turno atendido' : 'turnos atendidos'}</span></div>
-          <div><strong>${m.nuevas}</strong><span>${m.nuevas === 1 ? 'paciente nueva' : 'pacientes nuevas'}</span></div>
+          <div><strong>${m.nuevas}</strong><span>${m.nuevas === 1 ? 'paciente nuevo' : 'pacientes nuevos'}</span></div>
           <div><strong>${m.vuelven}</strong><span>${m.vuelven === 1 ? 'que volvió' : 'que volvieron'}</span></div>
           <div><strong>${m.cursosVendidos}</strong><span>${m.cursosVendidos === 1 ? 'curso vendido' : 'cursos vendidos'}</span></div>
           <div><strong>${m.suscriptas}</strong><span>altas al newsletter (${datos.suscriptasTotal} en total)</span></div>
