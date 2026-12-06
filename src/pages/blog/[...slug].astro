@@ -7,6 +7,7 @@ import Suscripcion from '../../components/Suscripcion.astro';
 import { getEntradas, fmtFecha, TIPOS, fotoDeEntrada, minutosDeLectura } from '../../lib/blog';
 import { rutaCabecera, rutaFoto } from '../../data/galeria-newsletter';
 import { htmlDeNovedad } from '../../lib/formato-novedades';
+import { formacionActiva } from '../../lib/cursos';
 
 export async function getStaticPaths() {
   const posts = await getEntradas();
@@ -66,6 +67,8 @@ const mas = todas.filter((e) => e.id !== post.id && e.data.publicado).slice(0, 2
             <p>Cada piel necesita algo distinto. Si querés saber qué le sirve a la tuya, lo vemos en la consulta.</p>
             <div class="post__actions">
               <a class="btn btn--primary" href="/reservar">Reservar consulta</a>
+              {/* Se evalúa al construir el sitio: al prender FORMACION_ACTIVA hay que redeployar (igual que el sitemap). */}
+              {formacionActiva() && <a class="btn btn--ghost" href="/formacion">Cursos para hacer en casa</a>}
               <a class="btn btn--ghost" href="/blog">Más novedades</a>
             </div>
           </div>

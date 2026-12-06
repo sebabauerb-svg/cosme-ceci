@@ -1,0 +1,67 @@
+---
+// "Formación" en la home: los cursos de Ceci, la forma de aprender (y de
+// regalar) sin pasar por el consultorio. Solo se muestra con la venta prendida
+// (FORMACION_ACTIVA) y con al menos un curso con precio.
+import { CURSOS, aLaVenta, precioVigente } from '../data/cursos';
+import { formacionActiva } from '../lib/cursos';
+import { formatMonto } from '../lib/compras';
+import { leerPrecios } from '../lib/precios-vigentes';
+
+let cursos: { id: string; titulo: string; bajada: string; duracion: string; precio: number }[] = [];
+if (formacionActiva()) {
+  const precios = await leerPrecios();
+  cursos = CURSOS.map((c) => ({ id: c.id, titulo: c.titulo, bajada: c.bajada, duracion: c.duracion, precio: precioVigente(c, precios) }))
+    .filter((c): c is typeof cursos[number] => aLaVenta(c));
+}
+// Las dos primeras oraciones de la bajada alcanzan para la home.
+const corta = (s: string) => { const i = s.indexOf('. ', s.indexOf('. ') + 1); return i > 0 ? s.slice(0, i + 1) : s; };
+---
+
+{cursos.length > 0 && (
+  <section class="section fh" id="formacion">
+    <div class="container fh__wrap">
+      <header class="fh__head reveal">
+        <h2>Aprendé a leer tu piel, a tu ritmo</h2>
+        <p class="lead">Cursos cortos con el mismo criterio del consultorio. Para hacer desde tu casa, o para regalar.</p>
+        <a class="fh__all" href="/formacion">Ver los cursos →</a>
+      </header>
+      <ul class="fh__list stagger">
+        {cursos.map((c) => (
+          <li class="fh__item reveal">
+            <p class="fh__meta">{c.duracion}</p>
+            <h3><a href={`/formacion/${c.id}`}>{c.titulo}</a></h3>
+            <p class="fh__desc">{corta(c.bajada)}</p>
+            <p class="fh__pie">
+              <strong>{formatMonto(c.precio, 'UYU')}</strong>
+              <a class="fh__regalo" href={`/formacion/${c.id}?regalo#inscribirme`}>Regalarlo</a>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+)}
+
+<style>
+  .fh__wrap { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr); gap: clamp(1.5rem, 5vw, 4rem); align-items: start; }
+  .fh__head h2 { margin-bottom: 0.9rem; }
+  .fh__all { display: inline-block; margin-top: 1.1rem; color: var(--clay-deep); font-weight: 600; }
+  .fh__all:hover { color: var(--sage-deep); }
+  .fh__list { list-style: none; display: grid; gap: 1rem; }
+  .fh__item {
+    position: relative; background: var(--white); border: 1px solid var(--sand); border-radius: var(--radius);
+    padding: clamp(1.3rem, 2.5vw, 1.7rem); transition: border-color 0.18s ease;
+  }
+  .fh__item:hover { border-color: var(--sage); }
+  .fh__meta { font-size: 0.82rem; color: var(--ink-soft); }
+  .fh__item h3 { font-size: clamp(1.2rem, 2vw, 1.4rem); margin: 0.3rem 0 0.45rem; }
+  .fh__item h3 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+  .fh__desc { font-size: 0.95rem; margin: 0; }
+  .fh__pie { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 0.9rem; }
+  .fh__pie strong { font-family: var(--font-serif); font-weight: 500; font-size: 1.2rem; color: var(--ink); }
+  /* Por encima del link que cubre la tarjeta. */
+  .fh__regalo { position: relative; z-index: 1; color: var(--sage-deep); font-weight: 600; font-size: 0.92rem; text-decoration: underline; text-underline-offset: 3px; padding: 0.6rem 0; }
+  @media (max-width: 820px) {
+    .fh__wrap { grid-template-columns: 1fr; }
+  }
+</style>

@@ -74,6 +74,20 @@ const activa = formacionActiva();
           </section>
         ))}
 
+      {activa && (
+        <section class="regalo">
+          <div>
+            <h2>¿Buscás un regalo?</h2>
+            <p>Regalá un curso: lo pagás vos y le llega por mail a quien elijas, con tu mensaje. Lo hace cuando quiere y a su ritmo.</p>
+          </div>
+          <div class="regalo__links">
+            {CURSOS.filter((c) => aLaVenta({ precio: pv(c) })).map((c) => (
+              <a class="btn btn--ghost" href={`/formacion/${c.id}?regalo#inscribirme`}>Regalar {c.titulo}</a>
+            ))}
+          </div>
+        </section>
+      )}
+
       <p class="formacion__nota">
         Los cursos tienen fines educativos y no reemplazan una consulta personalizada ni médica cuando haga falta. Si querés que miremos tu caso,
         podés <a href="/reservar">reservar una consulta</a>.
@@ -85,6 +99,19 @@ const activa = formacionActiva();
 </Base>
 
 <style>
+  .regalo {
+    margin-top: 1.5rem; padding: clamp(1.4rem, 3vw, 2rem); border-radius: var(--radius);
+    background: color-mix(in srgb, var(--clay) 8%, var(--cream)); display: grid; gap: 1rem 2rem;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center;
+  }
+  .regalo h2 { font-size: clamp(1.4rem, 2.6vw, 1.8rem); margin: 0 0 0.4rem; }
+  .regalo p { margin: 0; }
+  .regalo__links { display: grid; gap: 0.6rem; justify-items: start; }
+  .regalo__links .btn { background: var(--white); }
+  @media (max-width: 760px) {
+    .regalo { grid-template-columns: 1fr; }
+    .regalo__links .btn { width: 100%; justify-content: center; }
+  }
   .formacion {
     padding-block: calc(var(--space) + 40px) var(--space);
   }
