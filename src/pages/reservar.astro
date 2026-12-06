@@ -300,7 +300,7 @@ const senaLabel = fmt(SENA_UYU);
             saldo, primero. El JS lo muestra si aplica a este turno. */}
         <div id="credito-blq" hidden>
           <button class="btn btn--primary pay" id="usar-credito">Usar mi seña a favor</button>
-          <p class="step__hint center tic">No pagás otra seña. Ceci confirma tu turno y te llega el mail</p>
+          <p class="step__hint center tic">No pagás otra seña. Tu turno queda confirmado al momento</p>
           <div class="pay-sep"><span>o</span></div>
         </div>
         <button class="btn btn--primary pay" id="coordinar">Transferir la seña y confirmar con Ceci</button>
@@ -1103,8 +1103,8 @@ const senaLabel = fmt(SENA_UYU);
     const data = await enviarReserva('credito', $('#usar-credito'));
     if (!data) return;
     const titulo = $('.done h2');
-    if (titulo) titulo.textContent = 'Usamos tu seña a favor';
-    $('#done-text').textContent = `${state.nombre}, tu ${m.servicio}${state.lugar ? ' en ' + state.lugar : ''} para el ${state.fechaLabel} a las ${state.hora} h ya tiene la seña cubierta. Ceci lo confirma y te llega el mail con el día y la hora.`;
+    if (titulo) titulo.textContent = '¡Turno confirmado!';
+    $('#done-text').textContent = `${state.nombre}, tu ${m.servicio}${state.lugar ? ' en ' + state.lugar : ''} quedó confirmado para el ${state.fechaLabel} a las ${state.hora} h. Usamos tu seña a favor y te llega el mail con los detalles.`;
     const hint = $('#done-hint');
     if (hint) { hint.classList.remove('done__pasos'); hint.textContent = 'No tenés que transferir nada. El saldo lo abonás en la consulta.'; }
     $('#pago-link').hidden = true;

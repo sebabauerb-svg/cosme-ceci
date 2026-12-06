@@ -62,6 +62,15 @@ export async function crearCredito(sql: any, d: { pacienteId: string; monto: num
 }
 
 /** Marca la seña a favor como usada en una reserva nueva. */
-export async function usarCredito(sql: any, creditoId: string, reservaId: string) {
-  await sql`update creditos_sena set reserva_uso = ${reservaId}, usado_at = now() where id = ${creditoId}`;
+/** Marca la seña a favor como usada en esa reserva, solo si sigue disponible
+ *  (atómico: dos reservas a la vez no pueden usar la misma). true si la tomó. */
+export async function usarCredito(sql: any, creditoId: string, reservaId: string): Promise<boolean> {
+  const r = (await sql`
+    update creditos_sena c set reserva_uso = ${reservaId}, usado_at = now()
+     where c.id = ${creditoId}
+       and (c.reserva_uso is null
+            or not exists (select 1 from reservas u where u.id = c.reserva_uso and u.estado::text not in ('cancelada', 'expirada')))
+    returning c.id
+  `) as any[];
+  return r.length > 0;
 }

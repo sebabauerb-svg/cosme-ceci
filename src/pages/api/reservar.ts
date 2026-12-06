@@ -3,7 +3,12 @@ import { getSql, ensureDuracionMin, ensureFranjas, ensureConfirmacion, ensureNew
 import { baseUrl, normalizarEmail, pedirSuscripcion } from '../../lib/newsletter';
 import { vincularPendientes } from '../../lib/pacientes';
 import { duracionDeTurno } from '../../lib/agenda';
-import { notificarReserva, notificarCompra } from '../../lib/email';
+import { notificarReserva, notificarCompra, notificarReservaConfirmada } from '../../lib/email';
+import { crearEventoReserva } from '../../lib/calendar';
+import { enviarWhatsApp } from '../../lib/whatsapp';
+import { linkAutogestion, fechaLarga } from '../../lib/reprogramar';
+import { sedeConDireccion } from '../../data/sedes';
+import { ensureGoogleEventId } from '../../lib/db';
 import { crearPreferencia, mpConfigurado, origenPublico } from '../../lib/mercadopago';
 import { requiereSede, SESION_ID } from '../../lib/precios';
 import { categoriasTratamientos } from '../../data/tratamientos';
@@ -245,9 +250,10 @@ export const POST: APIRoute = async ({ request, clientAddress, cookies }) => {
   // Camino de reserva: 'pagar' (MercadoPago, hold 30 min) o 'coordinar' (sin pago,
   // queda 'a_confirmar' con hold de 2 h para que Ceci la valide desde el panel).
   // 'credito': usa la seña a favor de un turno cancelado a tiempo (src/lib/creditos.ts).
-  // Queda 'a_confirmar' SIN vencimiento y con la seña ya anotada: Ceci lo confirma.
+  // La seña ya está cubierta: queda 'confirmada' al momento, como un pago online
+  // (mail, WhatsApp y evento en el calendario de Ceci). Decisión de Sebas, 6-dic-2026.
   const via = body?.via === 'coordinar' ? 'coordinar' : body?.via === 'credito' ? 'credito' : 'pagar';
-  const estadoInicial = via === 'pagar' ? 'pendiente_pago' : 'a_confirmar';
+  const estadoInicial = via === 'pagar' ? 'pendiente_pago' : via === 'credito' ? 'confirmada' : 'a_confirmar';
   // Una compra no ocupa cupo: le damos más margen (3 días para transferir, 1 día
   // para terminar el pago) así no desaparece del panel antes de que Ceci la vea.
   const holdMin = compra && esMembresia ? (via === 'coordinar' ? 72 * 60 : 24 * 60) : via === 'coordinar' ? 120 : 30;
@@ -355,7 +361,70 @@ export const POST: APIRoute = async ({ request, clientAddress, cookies }) => {
                  notas = ${`Usa su seña a favor ($${usoCredito.monto}) de un turno que canceló a tiempo.`}
            where id = ${reservaId}
         `;
-        await usarCredito(sql, usoCredito.id, reservaId);
+        if (!(await usarCredito(sql, usoCredito.id, reservaId))) {
+          // Otra reserva tomó esa seña a favor en el mismo momento: se deshace esta.
+          await sql`delete from reservas where id = ${reservaId}`;
+          return json({ ok: false, error: 'Tu seña a favor ya se usó en otra reserva. Elegí otra forma de pago.' }, 409);
+        }
+      }
+
+      if (usoCredito) {
+        // Confirmada al momento: mismos avisos que cuando entra un pago online.
+        // Fuera de producción no se manda nada ni se toca el calendario de Ceci
+        // (los previews comparten su calendario y su mail).
+        const prod = process.env.VERCEL_ENV === 'production';
+        if (prod) {
+          const tk = (await sql`select token_gestion, duracion_min from reservas where id = ${reservaId}`) as any[];
+          const token = tk[0]?.token_gestion ?? null;
+          await notificarReservaConfirmada(
+            {
+              modalidad: servicioNombre,
+              sede: nombreS,
+              fechaLabel: labelFecha(fecha),
+              hora,
+              nombre: nombreT,
+              telefono: telT,
+              email: emailT || null,
+              sena: precioNum,
+              linkCambio: linkAutogestion(token),
+            },
+            { online: false, conCredito: true }
+          );
+          await enviarWhatsApp('confirmado', telT, {
+            nombre: nombreT,
+            servicio: servicioNombre,
+            fechaLarga: fechaLarga(fecha),
+            hora,
+            sede: nombreS || null,
+            token,
+          });
+          if (fecha && hora) {
+            const durEv = tk[0]?.duracion_min != null ? Number(tk[0].duracion_min) : nombreS === 'Montevideo' ? 45 : 30;
+            const ev = await crearEventoReserva({
+              resumen: `${servicioNombre} — ${nombreT}`,
+              descripcion: [
+                `Servicio: ${servicioNombre}`,
+                `Seña cubierta con su seña a favor ($${precioNum}) de un turno que canceló a tiempo.`,
+                nombreS ? `Sede: ${sedeConDireccion(nombreS)}` : 'Online',
+                `Cliente: ${nombreT}`,
+                `WhatsApp: ${telT}`,
+                emailT ? `Email: ${emailT}` : '',
+              ].filter(Boolean).join('\n'),
+              fecha,
+              hora,
+              duracionMin: durEv,
+            });
+            if (ev.ok && ev.eventId) {
+              try {
+                await ensureGoogleEventId(sql);
+                await sql`update reservas set google_event_id = ${ev.eventId} where id = ${reservaId}`;
+              } catch (e) {
+                console.error('No se pudo guardar google_event_id:', e instanceof Error ? e.message : e);
+              }
+            }
+          }
+        }
+        return json({ ok: true, id: reservaId, initPoint: null, via, confirmada: true, prueba: !prod });
       }
 
       // Sesiones 2..N del tratamiento completo: mismas condiciones que la 1
