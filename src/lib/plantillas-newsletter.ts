@@ -51,12 +51,21 @@ const TIPO: Record<string, string> = { novedad: 'Novedad', tip: 'Tip', nota: 'No
 export const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
+/**
+ * Negrita y cursiva en el texto de Ceci: **así** y *así* (los botones N y C del
+ * panel ponen esas marcas). Se aplica después de escapar, así que no entra HTML.
+ */
+export const marcasTexto = (html: string) =>
+  html
+    .replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(?=\S)([^*\n]+?)\*/g, '<em>$1</em>');
+
 const parrafos = (t: string, estilo: string) =>
   t
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter(Boolean)
-    .map((p) => `<p style="${estilo}">${esc(p).replace(/\n/g, '<br>')}</p>`)
+    .map((p) => `<p style="${estilo}">${marcasTexto(esc(p)).replace(/\n/g, '<br>')}</p>`)
     .join('');
 
 const leer = (e: EntradaMail) => (e.tipo === 'nota' ? 'Leer la nota' : 'Leer');
