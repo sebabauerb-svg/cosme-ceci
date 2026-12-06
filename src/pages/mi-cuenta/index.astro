@@ -3,6 +3,7 @@ import CuentaShell from '../../components/cuenta/CuentaShell.astro';
 import PlanesCuenta from '../../components/cuenta/PlanesCuenta.astro';
 import { getSql, ensureCompras, ensurePerfil, ensurePlanesAgenda } from '../../lib/db';
 import { motivoTexto, puedeCancelar } from '../../lib/cancelar';
+import { creditosDisponibles, ensureCreditos, totalCreditos } from '../../lib/creditos';
 import { planesDePaciente, type PlanPaciente } from '../../lib/planes-agenda';
 import { cuentaActiva, faltanDatos, nombreConsulta, pacienteActual, perfilActivo, turnosDe } from '../../lib/cuenta';
 import { hoyUY, vincularPendientes } from '../../lib/pacientes';
@@ -49,10 +50,13 @@ let cursoEnCurso: { curso: Curso; hechos: number } | null = null;
 let tieneCursos = false;
 // Testimonios: se la invita a contar su experiencia si ya se atendió y no lo hizo.
 let invitarExperiencia = false;
+// Seña a favor de un turno que canceló a tiempo (src/lib/creditos.ts).
+let aFavor = 0;
 const hoy = hoyUY();
 if (p) {
   await vincularPendientes(sql); // reservas recientes que todavía no tienen ficha
   await ensureCompras(sql); // producto y reserva_grupo: qué turnos se pueden cancelar desde acá
+  try { await ensureCreditos(sql); aFavor = totalCreditos(await creditosDisponibles(sql, p.id)); } catch { /* sin seña a favor */ }
   const turnos = await turnosDe(sql, p.id);
   proximos = turnos.filter((t) => t.fecha >= hoy).reverse();
   anteriores = turnos.filter((t) => t.fecha < hoy && t.estado === 'confirmada');
@@ -182,7 +186,7 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
     </div>
   ) : (
     <>
-      <div class="mc__ok" id="cancelado-ok" role="status" hidden>Listo, cancelamos tu turno y le avisamos a Ceci. Te llega la constancia por mail.</div>
+      <div class="mc__ok" id="cancelado-ok" role="status" hidden>Listo, cancelamos tu turno y le avisamos a Ceci. Si habías dejado seña, quedó a favor para tu próximo turno. Te llega la constancia por mail.</div>
       <section class="mc__card in-bienvenida" id="bienvenida" hidden>
         <h2 class="mc__t">Tu cuenta, en tres cosas</h2>
         <ol>
@@ -214,6 +218,16 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
         </div>
       ))}
 
+      {aFavor > 0 && (
+        <div class="mc__card mc__card--suave in-otro">
+          <div>
+            <h3>Tenés ${aFavor.toLocaleString('es-UY')} de seña a favor</h3>
+            <p class="mc__meta">Es la seña de un turno que cancelaste a tiempo. Al reservar con tu cuenta abierta, la usás en el último paso y no pagás otra (una seña por turno).</p>
+          </div>
+          <a class="btn btn--ghost" href="/reservar">Reservar un turno</a>
+        </div>
+      )}
+
       <PlanesCuenta planes={planes} />
 
       <h2 class="mc__t" id="turnos">Próximos turnos</h2>
@@ -242,7 +256,7 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
             </div>
             {acciones(t).cancelar && (
               <div class="in-confirma" data-confirma={t.id} hidden>
-                <p><strong>¿Cancelás {t.estado === 'confirmada' ? 'este turno' : 'esta reserva'}?</strong> El horario queda libre para otra persona y le avisamos a Ceci.{t.estado === 'confirmada' ? ' Si dejaste seña, Ceci te escribe por eso.' : ''}</p>
+                <p><strong>¿Cancelás {t.estado === 'confirmada' ? 'este turno' : 'esta reserva'}?</strong> El horario queda libre para otra persona y le avisamos a Ceci.{t.estado === 'confirmada' ? ' Si dejaste seña, queda a favor para tu próximo turno.' : ''}</p>
                 <div class="mc__acciones">
                   <button type="button" class="btn in-si" data-si={t.id}>Sí, cancelar</button>
                   <button type="button" class="mc__link" data-no={t.id}>No, mantenerlo</button>

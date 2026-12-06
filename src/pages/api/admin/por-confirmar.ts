@@ -22,7 +22,7 @@ export const GET: APIRoute = async ({ cookies }) => {
       select r.id, r.modalidad, coalesce(s.nombre, 'Online') as sede,
              r.fecha::text as fecha, to_char(r.hora, 'HH24:MI') as hora,
              r.nombre, r.telefono, r.email, r.precio_uyu,
-             r.expira_at::text as expira_at,
+             r.expira_at::text as expira_at, r.forma_pago, r.sena_pagada,
              -- Compras (Club / paquete) por transferencia: qué y cuánto esperar.
              r.producto, r.producto_nombre, r.moneda, r.monto_esperado,
              -- Tratamiento completo: cuántas sesiones más agendó (se confirman juntas).

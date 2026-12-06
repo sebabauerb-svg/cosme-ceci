@@ -296,6 +296,13 @@ const senaLabel = fmt(SENA_UYU);
         <div class="resumen" id="resumen"></div>
         {/* Transferencia primero (pedido de Ceci): quien quiere MercadoPago lo
             elige igual, y así la transferencia gana visibilidad. */}
+        {/* Seña a favor (src/lib/creditos.ts): con la sesión de Mi cuenta abierta y
+            saldo, primero. El JS lo muestra si aplica a este turno. */}
+        <div id="credito-blq" hidden>
+          <button class="btn btn--primary pay" id="usar-credito">Usar mi seña a favor</button>
+          <p class="step__hint center tic">No pagás otra seña. Ceci confirma tu turno y te llega el mail</p>
+          <div class="pay-sep"><span>o</span></div>
+        </div>
         <button class="btn btn--primary pay" id="coordinar">Transferir la seña y confirmar con Ceci</button>
         <p class="step__hint center tic" id="hint-coord">Te mostramos los datos y Ceci confirma al ver el pago</p>
         <div class="pay-sep" id="pay-sep"><span>o</span></div>
@@ -890,6 +897,7 @@ const senaLabel = fmt(SENA_UYU);
     // La política es sobre la seña: no aplica al Club, que se coordina aparte.
     const politica = $('#politica');
     if (politica) politica.hidden = !!m.esMembresia;
+    mostrarCredito();
     const coordBtn = $('#coordinar');
     if (coordBtn) coordBtn.textContent = m.compra
       ? `Transferir ${m.compra.transf} y confirmar con Ceci`
@@ -1070,6 +1078,41 @@ const senaLabel = fmt(SENA_UYU);
     if (pago && pagoLink && !m.compra && !cobro && !m.soloTotal && m.modo !== 'total') { pagoLink.href = pago; pagoLink.hidden = false; }
     goTo(5);
   }
+
+  // SEÑA A FAVOR: la que le quedó al cancelar un turno a tiempo. Solo para turnos
+  // con seña (no compras, no Club, no sesión o tratamiento completo) y si alcanza.
+  let credito = 0;
+  function aplicaCredito(m) {
+    return !!m && credito > 0 && m.sena != null && credito >= m.sena && !m.compra && !m.esMembresia
+      && !m.soloTotal && m.modo !== 'total' && !paqueteElegido(m);
+  }
+  function mostrarCredito() {
+    const m = state.modalidad;
+    const blq = $('#credito-blq');
+    if (!blq) return;
+    const si = aplicaCredito(m);
+    blq.hidden = !si;
+    const btn = $('#usar-credito');
+    if (si && btn) btn.textContent = `Usar mi seña a favor ($${credito.toLocaleString('es-UY')})`;
+    // Con seña a favor, transferir pasa a ser la opción secundaria.
+    $('#coordinar')?.classList.toggle('btn--primary', !si);
+    $('#coordinar')?.classList.toggle('btn--ghost', si);
+  }
+  $('#usar-credito')?.addEventListener('click', async () => {
+    const m = state.modalidad;
+    const data = await enviarReserva('credito', $('#usar-credito'));
+    if (!data) return;
+    const titulo = $('.done h2');
+    if (titulo) titulo.textContent = 'Usamos tu seña a favor';
+    $('#done-text').textContent = `${state.nombre}, tu ${m.servicio}${state.lugar ? ' en ' + state.lugar : ''} para el ${state.fechaLabel} a las ${state.hora} h ya tiene la seña cubierta. Ceci lo confirma y te llega el mail con el día y la hora.`;
+    const hint = $('#done-hint');
+    if (hint) { hint.classList.remove('done__pasos'); hint.textContent = 'No tenés que transferir nada. El saldo lo abonás en la consulta.'; }
+    $('#pago-link').hidden = true;
+    const banco = $('#datos-banco');
+    if (banco) banco.hidden = true;
+    credito = 0;
+    goTo(5);
+  });
 
   // Camino COORDINAR: reserva sin pagar → queda a confirmar por Ceci (cupo 2 h).
   $('#coordinar').addEventListener('click', async () => {
@@ -1278,6 +1321,8 @@ const senaLabel = fmt(SENA_UYU);
         if (el && !el.value && v) el.value = v;
       };
       poner('nombre', d.nombre); poner('tel', d.telefono); poner('email', d.email);
+      credito = Number(d.credito) || 0;
+      if (credito > 0) mostrarCredito();
     })
     .catch(() => {});
 </script>

@@ -59,7 +59,8 @@ export const POLITICA_CANCELACION =
   'Para garantizar una atención organizada y puntual, te recordamos que los cambios o ' +
   'cancelaciones deben realizarse con al menos 24 horas de anticipación en Montevideo y en las ' +
   'consultas online, y con 48 horas en San José. De lo contrario, ' +
-  'o en caso de inasistencia, el turno no será reembolsable.';
+  'o en caso de inasistencia, el turno no será reembolsable. Si cancelás con esa anticipación, ' +
+  'la seña queda a favor para tu próximo turno.';
 
 /**
  * Horas de anticipación para cambiar o cancelar un turno, por sede (pedido de
