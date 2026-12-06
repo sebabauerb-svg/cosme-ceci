@@ -37,6 +37,7 @@ for (const cat of categoriasTratamientos) {
       <p>
         Si no sabés qué necesita tu piel, empezá por la Consulta Presencial: ahí lo
         definimos en conjunto.
+        <a class="oferta__guia" href="/por-donde-empiezo">¿No sabés cuál elegir? Te orientamos en dos preguntas <span aria-hidden="true">→</span></a>
       </p>
     </header>
 
@@ -103,6 +104,8 @@ for (const cat of categoriasTratamientos) {
   }
   .oferta__head h2 { font-size: clamp(1.6rem, 3vw, 2.15rem); text-wrap: balance; }
   .oferta__head p { max-width: 46ch; font-size: 0.98rem; text-wrap: pretty; }
+  .oferta__guia { display: block; margin-top: 0.35rem; color: var(--clay-deep); font-weight: 600; }
+  .oferta__guia:hover { color: var(--sage-deep); }
 
   .oferta__cols {
     display: grid;

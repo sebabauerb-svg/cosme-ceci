@@ -1,0 +1,281 @@
+---
+/**
+ * "¿Por dónde empiezo?" — orientador de dos preguntas (dic-2026).
+ *
+ * Para quien llega y no sabe qué elegir entre consultas, Club y cursos. NO es
+ * un test de piel ni un diagnóstico: pregunta qué busca y dónde está, y con eso
+ * señala una de las modalidades que ya existen. Los nombres, textos y valores
+ * de cada resultado salen de src/data (modalidades, club, cursos) y de los
+ * precios vigentes: acá no se inventa nada de la oferta.
+ *
+ * No guarda datos de nadie: todo pasa en el navegador.
+ */
+import Base from '../layouts/Base.astro';
+import Nav from '../components/Nav.astro';
+import Footer from '../components/Footer.astro';
+import WhatsappFloat from '../components/WhatsappFloat.astro';
+import { modalidades } from '../data/modalidades';
+import { club } from '../data/club';
+import { CURSOS, aLaVenta, precioVigente } from '../data/cursos';
+import { formacionActiva } from '../lib/cursos';
+import { formatMonto } from '../lib/compras';
+import { leerPrecios, precioModalidadTexto } from '../lib/precios-vigentes';
+import { whatsappLink } from '../data/site';
+import { cacheCdn } from '../lib/cache';
+
+export const prerender = false;
+cacheCdn(Astro.response);
+
+const precios = await leerPrecios();
+const mod = (id: string) => {
+  const m = modalidades.find((x) => x.id === id)!;
+  return { ...m, precio: precioModalidadTexto(precios, m) };
+};
+const presencial = mod('presencial');
+const virtual = mod('virtual');
+const skincare = mod('skincare-inteligente');
+const planRegular = club.planes.find((p) => p.modalidadId === 'club')!;
+const planPremium = club.planes.find((p) => p.modalidadId === 'club-premium')!;
+const conCursos = formacionActiva();
+const cursos = conCursos
+  ? CURSOS.map((c) => ({ ...c, precio: precioVigente(c, precios) })).filter((c) => aLaVenta(c))
+  : [];
+const cursoPiel = cursos.find((c) => c.id === 'aprende-a-ver-tu-ser') ?? null;
+
+const BUSCO = [
+  { id: 'evaluar', titulo: 'Que alguien evalúe mi piel', texto: 'No sé bien qué necesita y quiero un diagnóstico profesional antes de hacer nada.' },
+  { id: 'tratamiento', titulo: 'Hacerme un tratamiento', texto: 'Limpieza, hidratación, tecnología: algo en camilla.' },
+  { id: 'productos', titulo: 'Ordenar lo que ya uso', texto: 'Tengo productos de sobra y no sé si los estoy usando bien.' },
+  { id: 'anio', titulo: 'Acompañamiento todo el año', texto: 'Quiero seguimiento y que mi rutina se ajuste con cada estación.' },
+  ...(cursos.length ? [{ id: 'aprender', titulo: 'Aprender por mi cuenta', texto: 'Entender mi piel a mi ritmo, desde casa.' }] : []),
+];
+const DONDE = [
+  { id: 'cerca', titulo: 'En Montevideo o San José', texto: 'Puedo ir al consultorio.' },
+  { id: 'lejos', titulo: 'En otro lugar, o prefiero online', texto: 'Me queda mejor por videollamada.' },
+];
+
+type Resultado = {
+  clave: string;            // "<busco>:<donde>"
+  sobre: string;
+  titulo: string;
+  sub?: string;
+  texto: string;
+  incluye?: string[];
+  precio?: string;
+  precioNota?: string;
+  cta: { texto: string; href: string };
+  tambien?: { texto: string; href: string };
+};
+const reservar = (id: string) => `/reservar?modalidad=${id}`;
+const rModalidad = (m: ReturnType<typeof mod>, extra: Partial<Resultado> = {}): Omit<Resultado, 'clave'> => ({
+  sobre: 'Te recomendamos empezar por',
+  titulo: m.nombre,
+  sub: m.subtitulo,
+  texto: m.descripcion,
+  incluye: [m.alcance],
+  precio: m.precio,
+  precioNota: m.precioNota,
+  cta: { texto: m.ctaTexto, href: reservar(m.id) },
+  ...extra,
+});
+const rClub = (p: typeof planRegular, otro: typeof planRegular): Omit<Resultado, 'clave'> => ({
+  sobre: 'Lo que buscás es',
+  titulo: `${club.nombre} · ${p.nombre.replace(/^Club\s+/, '')}`,
+  sub: p.formato,
+  texto: club.intro,
+  incluye: p.incluye,
+  precio: `${p.precio} ${club.precioPeriodo}`,
+  cta: { texto: club.cta, href: reservar(p.modalidadId) },
+  tambien: { texto: `Ver también el ${otro.nombre} (${otro.formato.toLowerCase()})`, href: '/#club' },
+});
+const rCursos: Omit<Resultado, 'clave'> = {
+  sobre: 'Para aprender a tu ritmo',
+  titulo: cursoPiel ? cursoPiel.titulo : 'Los cursos de Ceci',
+  sub: cursoPiel ? `${cursoPiel.formato} · ${cursoPiel.duracion}` : undefined,
+  texto: cursoPiel ? cursoPiel.bajada : 'Cursos cortos pensados desde la cosmetología médica.',
+  incluye: cursoPiel ? cursoPiel.incluye : undefined,
+  precio: cursoPiel ? formatMonto(cursoPiel.precio as number, 'UYU') : undefined,
+  cta: { texto: 'Ver el curso', href: cursoPiel ? `/formacion/${cursoPiel.id}` : '/formacion' },
+  tambien: { texto: 'Ver todos los cursos', href: '/formacion' },
+};
+
+const RESULTADOS: Resultado[] = [
+  { clave: 'evaluar:cerca', ...rModalidad(presencial) },
+  { clave: 'evaluar:lejos', ...rModalidad(virtual) },
+  {
+    clave: 'tratamiento:cerca',
+    ...rModalidad(presencial, {
+      texto: 'Cada tratamiento empieza con una evaluación: ahí definimos en conjunto cuál necesita tu piel hoy.',
+      tambien: { texto: 'Ver los tratamientos y sus valores', href: '/#tratamientos' },
+    }),
+  },
+  {
+    clave: 'tratamiento:lejos',
+    ...rModalidad(virtual, {
+      sobre: 'Los tratamientos son presenciales. A distancia, empezá por',
+      tambien: { texto: 'Ver los tratamientos (Montevideo y San José)', href: '/#tratamientos' },
+    }),
+  },
+  ...(['cerca', 'lejos'] as const).map((d) => ({
+    clave: `productos:${d}`,
+    ...rModalidad(skincare, cursoPiel ? { tambien: { texto: `O aprendé a hacerlo vos con el curso ${cursoPiel.titulo}`, href: `/formacion/${cursoPiel.id}` } } : {}),
+  })),
+  { clave: 'anio:cerca', ...rClub(planPremium, planRegular) },
+  { clave: 'anio:lejos', ...rClub(planRegular, planPremium) },
+  ...(cursos.length ? (['cerca', 'lejos'] as const).map((d) => ({ clave: `aprender:${d}`, ...rCursos })) : []),
+];
+const wa = whatsappLink('Hola Ceci! No sé por dónde empezar, ¿me orientás?');
+---
+
+<Base
+  title="¿Por dónde empiezo?"
+  description="Dos preguntas para saber por dónde empezar a cuidar tu piel con Cecilia Gutiérrez: consulta presencial o virtual, asesoramiento, Club o cursos."
+  path="/por-donde-empiezo"
+>
+  <Nav />
+  <main id="contenido" class="section or">
+    <div class="container or__wrap">
+      <header class="or__head">
+        <span class="eyebrow">Orientación</span>
+        <h1>¿Por dónde empiezo?</h1>
+        <p class="lead">Dos preguntas y te decimos cuál es el mejor primer paso para vos.</p>
+      </header>
+
+      <ol class="or__pasos" aria-hidden="true">
+        <li class="is-on" data-paso-ind="1"></li>
+        <li data-paso-ind="2"></li>
+        <li data-paso-ind="3"></li>
+      </ol>
+
+      <section class="or__paso" data-paso="1" aria-labelledby="or-q1">
+        <h2 id="or-q1" tabindex="-1">¿Qué estás buscando?</h2>
+        <div class="or__ops">
+          {BUSCO.map((o) => (
+            <button type="button" class="or__op" data-busco={o.id}>
+              <strong>{o.titulo}</strong>
+              <span>{o.texto}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section class="or__paso" data-paso="2" aria-labelledby="or-q2" hidden>
+        <h2 id="or-q2" tabindex="-1">¿Dónde estás?</h2>
+        <div class="or__ops">
+          {DONDE.map((o) => (
+            <button type="button" class="or__op" data-donde={o.id}>
+              <strong>{o.titulo}</strong>
+              <span>{o.texto}</span>
+            </button>
+          ))}
+        </div>
+        <button type="button" class="or__volver" data-volver="1">← Cambiar lo que busco</button>
+      </section>
+
+      <section class="or__paso" data-paso="3" aria-live="polite" hidden>
+        {RESULTADOS.map((r) => (
+          <article class="or__res" data-res={r.clave} hidden>
+            <span class="or__sobre">{r.sobre}</span>
+            <h2 tabindex="-1">{r.titulo}</h2>
+            {r.sub && <p class="or__sub">{r.sub}</p>}
+            <p>{r.texto}</p>
+            {r.incluye && r.incluye.length > 0 && (
+              <ul class="or__incluye">
+                {r.incluye.map((x) => <li>{x}</li>)}
+              </ul>
+            )}
+            {r.precio && (
+              <p class="or__precio">
+                <strong>{r.precio}</strong>
+                {r.precioNota && <span>{r.precioNota}</span>}
+              </p>
+            )}
+            <div class="or__acciones">
+              <a class="btn btn--primary" href={r.cta.href}>{r.cta.texto}</a>
+              {r.tambien && <a class="or__tambien" href={r.tambien.href}>{r.tambien.texto} →</a>}
+            </div>
+          </article>
+        ))}
+        <p class="or__nota">
+          Esto es una orientación para elegir por dónde empezar, no un diagnóstico: qué necesita tu piel se define en la consulta.
+          ¿Preferís contarle tu caso a Ceci? <a href={wa} target="_blank" rel="noopener">Escribile por WhatsApp</a>.
+        </p>
+        <button type="button" class="or__volver" data-volver="0">← Empezar de nuevo</button>
+      </section>
+
+      <noscript>
+        <p class="or__nota">Para usar el orientador necesitás JavaScript. Mientras tanto, podés ver <a href="/#modalidades">todas las modalidades</a>.</p>
+      </noscript>
+    </div>
+  </main>
+  <Footer />
+  <WhatsappFloat />
+</Base>
+
+<script>
+  const pasos = [...document.querySelectorAll<HTMLElement>('.or__paso')];
+  const ind = [...document.querySelectorAll<HTMLElement>('[data-paso-ind]')];
+  let busco = '';
+  function ir(n: number) {
+    pasos.forEach((p) => { p.hidden = p.dataset.paso !== String(n); });
+    ind.forEach((i) => i.classList.toggle('is-on', Number(i.dataset.pasoInd) <= n));
+    const visible = pasos.find((p) => !p.hidden);
+    const foco = n === 3 ? visible?.querySelector<HTMLElement>('.or__res:not([hidden]) h2') : visible?.querySelector<HTMLElement>('h2');
+    foco?.focus({ preventScroll: true });
+    document.querySelector('.or__head')?.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior });
+  }
+  document.querySelectorAll<HTMLButtonElement>('[data-busco]').forEach((b) =>
+    b.addEventListener('click', () => { busco = b.dataset.busco!; ir(2); }));
+  document.querySelectorAll<HTMLButtonElement>('[data-donde]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const clave = `${busco}:${b.dataset.donde}`;
+      document.querySelectorAll<HTMLElement>('.or__res').forEach((r) => { r.hidden = r.dataset.res !== clave; });
+      ir(3);
+    }));
+  document.querySelectorAll<HTMLButtonElement>('[data-volver]').forEach((b) =>
+    b.addEventListener('click', () => ir(b.dataset.volver === '1' ? 1 : 1)));
+</script>
+
+<style>
+  .or { padding-top: calc(var(--space) + 40px); scroll-margin-top: 0; }
+  .or__wrap { max-width: 720px; }
+  .or__head { margin-bottom: 1.6rem; scroll-margin-top: 96px; }
+  .or__head h1 { font-size: clamp(2.1rem, 5vw, 3rem); margin-bottom: 0.7rem; }
+  .or__pasos { list-style: none; display: flex; gap: 0.4rem; margin-bottom: 1.8rem; }
+  .or__pasos li { flex: 1; height: 4px; border-radius: 999px; background: var(--sand); transition: background 0.25s ease; }
+  .or__pasos li.is-on { background: var(--sage-deep); }
+  .or__paso h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); margin-bottom: 1rem; outline: none; }
+  .or__ops { display: grid; gap: 0.7rem; }
+  .or__op {
+    display: grid; gap: 0.15rem; text-align: left; width: 100%; font: inherit; cursor: pointer;
+    background: var(--white); border: 1.5px solid var(--sand); border-radius: var(--radius);
+    padding: 1.05rem 3rem 1.05rem 1.25rem; position: relative; color: var(--ink);
+    transition: border-color 0.18s ease, background 0.18s ease;
+  }
+  .or__op::after { content: '→'; position: absolute; right: 1.2rem; top: 50%; transform: translateY(-50%); color: var(--clay-deep); font-size: 1.2rem; }
+  .or__op:hover { border-color: var(--sage); background: color-mix(in srgb, var(--sage) 6%, var(--white)); }
+  .or__op strong { font-family: var(--font-serif); font-weight: 500; font-size: 1.2rem; }
+  .or__op span { color: var(--ink-soft); font-size: 0.94rem; line-height: 1.5; }
+  .or__volver {
+    margin-top: 1.4rem; background: none; border: 0; padding: 0.5rem 0; min-height: 44px; font: inherit; font-size: 0.92rem;
+    font-weight: 600; color: var(--sage-deep); cursor: pointer;
+  }
+  .or__res {
+    background: var(--white); border: 1px solid var(--sand); border-radius: var(--radius);
+    padding: clamp(1.4rem, 4vw, 2.2rem);
+  }
+  .or__sobre { display: block; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--clay-deep); margin-bottom: 0.5rem; }
+  .or__res h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); margin-bottom: 0.3rem; }
+  .or__sub { font-family: var(--font-serif); font-size: 1.08rem; color: var(--sage-deep); margin-bottom: 0.9rem; }
+  .or__incluye { margin: 1rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.5rem; }
+  .or__incluye li { position: relative; padding-left: 1.5rem; color: var(--ink-soft); font-size: 0.96rem; line-height: 1.55; }
+  .or__incluye li::before { content: '✓'; position: absolute; left: 0; color: var(--sage-deep); font-weight: 600; }
+  .or__precio { display: grid; gap: 0.1rem; margin-top: 1.3rem; padding-top: 1.1rem; border-top: 1px solid var(--sand); }
+  .or__precio strong { font-family: var(--font-serif); font-weight: 500; font-size: 1.7rem; color: var(--ink); }
+  .or__precio span { font-size: 0.88rem; }
+  .or__acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.4rem; margin-top: 1.3rem; }
+  .or__tambien { color: var(--sage-deep); font-weight: 600; font-size: 0.94rem; }
+  .or__nota { margin-top: 1.4rem; font-size: 0.9rem; line-height: 1.6; }
+  .or__nota a { color: var(--sage-deep); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) { .or__pasos li, .or__op { transition: none; } }
+</style>
