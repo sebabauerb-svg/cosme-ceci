@@ -88,12 +88,15 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     let slug: string;
     let shaPrevio: string | null = null;
     let autora = 'Ceci';
+    let newsletter: boolean | undefined;
     if (editando) {
       slug = b.slug;
       shaPrevio = b.sha;
       const actual = await leerEntrada(slug);
       if (!actual) return json({ ok: false, error: 'La entrada ya no existe' }, 404);
       autora = actual.entrada.autora;
+      // El panel no edita este campo: se conserva el que tenía el archivo.
+      newsletter = actual.entrada.newsletter;
     } else {
       // La dirección sale del título; si ya existe, se numera (-2, -3…).
       const base = slugDe(titulo) || `novedad-${fecha}`;
@@ -105,7 +108,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
 
     const imagen = fotoValida(b?.imagen) ? b.imagen : undefined;
-    const e: Entrada = { slug, titulo, descripcion, fecha, autora, tipo, publicado, cuerpo, imagen };
+    const e: Entrada = { slug, titulo, descripcion, fecha, autora, tipo, publicado, cuerpo, imagen, newsletter };
     const sha = await guardarEntrada(e, shaPrevio, `Novedades: ${editando ? 'edita' : 'nueva'} «${titulo}» (panel)`);
     return json({ ok: true, entrada: { ...e, sha } });
   } catch (e) {

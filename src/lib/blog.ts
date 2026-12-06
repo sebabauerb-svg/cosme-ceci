@@ -11,13 +11,35 @@ export const TIPOS: Record<Tipo, { label: string; plural: string }> = {
   nota: { label: 'Nota', plural: 'Notas' },
 };
 
+/** Hoy en Uruguay (UTC-3), como YYYY-MM-DD. */
+export const hoyUY = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+export const fechaIso = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * Entrada programada: está marcada como publicada pero su fecha todavía no
+ * llegó. No sale en la web hasta ese día; esa mañana el cron
+ * /api/cron/publicar-programadas vuelve a publicar el sitio y aparece sola.
+ */
+export const estaProgramada = (data: { publicado: boolean; fecha: Date }) =>
+  data.publicado && fechaIso(data.fecha) > hoyUY();
+/** Ya está (o tiene que estar) en la web: publicada y con la fecha cumplida. */
+export const yaSalio = (data: { publicado: boolean; fecha: Date }) =>
+  data.publicado && fechaIso(data.fecha) <= hoyUY();
+
+const esPreview = () => process.env.VERCEL_ENV === 'preview';
+
 /**
  * Entradas visibles, de la más reciente a la más vieja. Los borradores
  * (`publicado: false`) solo aparecen en `npm run dev`, para poder revisarlos
  * antes de publicarlos; nunca llegan al build de producción ni al sitemap.
+ * Las programadas (fecha futura) tampoco llegan a producción hasta su día; en
+ * los previews de Vercel sí se ven, para poder revisarlas antes.
  */
 export async function getEntradas(): Promise<Entrada[]> {
-  const entradas = await getCollection('blog', ({ data }) => data.publicado || import.meta.env.DEV);
+  const entradas = await getCollection(
+    'blog',
+    ({ data }) => yaSalio(data) || (esPreview() && data.publicado) || import.meta.env.DEV
+  );
   return entradas.sort((a, b) => b.data.fecha.getTime() - a.data.fecha.getTime());
 }
 

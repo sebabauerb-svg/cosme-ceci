@@ -18,6 +18,9 @@ const blog = defineCollection({
     // Foto de portada: un id de la galería (src/data/galeria-newsletter.ts). Si
     // falta, la página elige una de la galería según la entrada.
     imagen: z.string().optional(),
+    // true = el día de su fecha sale sola por mail a las suscriptas (cron
+    // /api/cron/newsletter, apagado hasta prender NEWSLETTER_PROGRAMADO_ACTIVO).
+    newsletter: z.boolean().default(false),
   }),
 });
 

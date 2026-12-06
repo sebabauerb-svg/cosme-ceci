@@ -22,6 +22,7 @@ import { getCollection } from 'astro:content';
 import { esc, remitente } from './email';
 import { site } from '../data/site';
 import { renderBienvenida, renderNewsletter } from './plantillas-newsletter';
+import { estaProgramada, fechaIso, fotoDeEntrada, hoyUY, yaSalio } from './blog';
 import {
   CABECERA_POR_DEFECTO,
   RUTA_FIRMA,
@@ -122,7 +123,8 @@ const verBorradores = () => import.meta.env.DEV || process.env.VERCEL_ENV === 'p
 
 /** Entradas publicadas del blog (las que ya están en la web), de la más nueva a la más vieja. */
 export async function entradasPublicadas(): Promise<EntradaNl[]> {
-  const todas = await getCollection('blog', ({ data }) => data.publicado || verBorradores());
+  // Las programadas (fecha futura) cuentan como borrador hasta su día.
+  const todas = await getCollection('blog', ({ data }) => yaSalio(data) || verBorradores());
   return todas
     .sort((a, b) => b.data.fecha.getTime() - a.data.fecha.getTime())
     .map((e) => ({
@@ -131,7 +133,7 @@ export async function entradasPublicadas(): Promise<EntradaNl[]> {
       descripcion: e.data.descripcion,
       tipo: e.data.tipo,
       fecha: e.data.fecha.toISOString().slice(0, 10),
-      ...(e.data.publicado ? {} : { borrador: true }),
+      ...(yaSalio(e.data) ? {} : { borrador: true }),
     }));
 }
 
@@ -340,4 +342,106 @@ export async function estadoEnvio(sql: any, envioId: string) {
      where id = ${envioId}
   `;
   return { hechos, faltan };
+}
+
+// ---------- Envío automático de las entradas programadas ----------
+
+const SI = ['1', 'true', 'si', 'sí', 'on'];
+
+/**
+ * Interruptor del envío automático. Apagado por defecto: manda mails a
+ * personas reales sin que nadie toque un botón, así que solo corre cuando
+ * Sebas prende NEWSLETTER_PROGRAMADO_ACTIVO en Vercel (Production).
+ */
+export const programadoActivo = () =>
+  SI.includes(String(process.env.NEWSLETTER_PROGRAMADO_ACTIVO ?? '').trim().toLowerCase());
+
+/** Días hacia atrás que el cron todavía manda una entrada que no salió su día. */
+const DIAS_DE_GRACIA = 2;
+
+const haceDias = (n: number) => new Date(Date.now() - 3 * 3600 * 1000 - n * 86400000).toISOString().slice(0, 10);
+
+export type Programado = { slug: string; titulo: string; fecha: string };
+
+/** Entradas con `newsletter: true` que todavía no llegaron a su fecha (para mostrarlas en el panel). */
+export async function programadosFuturos(): Promise<Programado[]> {
+  const todas = await getCollection('blog', ({ data }) => data.newsletter && estaProgramada(data));
+  return todas
+    .map((e) => ({ slug: e.id, titulo: e.data.titulo, fecha: fechaIso(e.data.fecha) }))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+/** Entradas publicadas y programadas de estos días (hoy y los últimos `dias`). Las usa también el cron que republica el sitio. */
+export async function entradasDeEstosDias(dias = DIAS_DE_GRACIA) {
+  const desde = haceDias(dias);
+  return getCollection('blog', ({ data }) => yaSalio(data) && fechaIso(data.fecha) >= desde);
+}
+
+/** ¿La página de la entrada ya está en la web? (el mail no sale con un link roto). */
+export async function paginaPublicada(base: string, slug: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${base}/blog/${encodeURIComponent(slug)}`, { redirect: 'follow' });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lo que corre el cron diario (/api/cron/newsletter):
+ *  1. Sigue los envíos automáticos que quedaron a medias por el tope diario.
+ *  2. Manda las entradas con `newsletter: true` cuya fecha es hoy (o de los
+ *     últimos días, si ese día falló) y que todavía no tienen envío.
+ * Cada entrada se manda una sola vez: el índice único de `programado_slug`
+ * hace que una segunda corrida no cree otro envío. El asunto es el título y la
+ * foto de arriba es la portada de la entrada.
+ */
+export async function enviarProgramados(sql: any, base: string) {
+  const hechos: { slug: string; resultado: string }[] = [];
+
+  const aMedias = (await sql`
+    select id, programado_slug from newsletter_envios
+     where programado_slug is not null and terminado_at is null
+     order by created_at
+  `) as any[];
+  for (const env of aMedias) {
+    try {
+      const r = await enviarTanda(sql, env.id, base);
+      hechos.push({ slug: env.programado_slug, resultado: `continuado: ${r.enviados} enviados, faltan ${r.faltan}` });
+    } catch (e) {
+      hechos.push({ slug: env.programado_slug, resultado: `error: ${e instanceof Error ? e.message : e}` });
+    }
+  }
+
+  const candidatas = (await entradasDeEstosDias()).filter((e) => e.data.newsletter);
+  for (const e of candidatas) {
+    const slug = e.id;
+    const ya = (await sql`select 1 from newsletter_envios where programado_slug = ${slug}`) as any[];
+    if (ya.length) continue;
+    if (!(await paginaPublicada(base, slug))) {
+      hechos.push({ slug, resultado: 'la página todavía no está en la web; se reintenta mañana' });
+      continue;
+    }
+    const [{ n }] = (await sql`select count(*)::int as n from newsletter_suscriptores where estado = 'confirmado'`) as any[];
+    if (!n) {
+      hechos.push({ slug, resultado: 'no hay nadie suscripto' });
+      continue;
+    }
+    const fotos: FotosEnvio = { cabecera: fotoDeEntrada(e), porEntrada: {} };
+    const creado = (await sql`
+      insert into newsletter_envios (asunto, intro, entradas, total, fotos, programado_slug)
+      values (${e.data.titulo.slice(0, 120)}, ${null}, ${[slug]}, ${n}, ${JSON.stringify(fotos)}::jsonb, ${slug})
+      on conflict do nothing
+      returning id
+    `) as any[];
+    if (!creado.length) continue; // otra corrida lo creó recién
+    try {
+      const r = await enviarTanda(sql, creado[0].id, base);
+      hechos.push({ slug, resultado: `enviado a ${r.enviados}, faltan ${r.faltan}` });
+    } catch (err) {
+      // El envío queda creado y sin terminar: la corrida de mañana lo continúa.
+      hechos.push({ slug, resultado: `error: ${err instanceof Error ? err.message : err}` });
+    }
+  }
+  return hechos;
 }

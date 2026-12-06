@@ -20,6 +20,15 @@ FOTOS = [
     ('espacio-1', 'espacio-1.jpg'),
     ('espacio-2', 'espacio-2.jpg'),
     ('espacio-3', 'espacio-3.jpg'),
+    # Ediciones de verano 2026-27 (imágenes que pasó Ceci con cada nota).
+    ('verano-1', 'novedades/verano-1.jpg'),
+    ('verano-2', 'novedades/verano-2.jpg'),
+    ('verano-3', 'novedades/verano-3.jpg'),
+    ('verano-4', 'novedades/verano-4.jpg'),
+    ('verano-5', 'novedades/verano-5.jpg'),
+    ('verano-6', 'novedades/verano-6.jpg'),
+    ('verano-7', 'novedades/verano-7.jpg'),
+    ('verano-8', 'novedades/verano-8.jpg'),
 ]
 
 
