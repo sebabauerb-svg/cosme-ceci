@@ -2906,7 +2906,7 @@ if (authed) {
       if (!prog.length) { el.innerHTML = ''; return; }
       el.innerHTML = '<h3 class="nl-hist">Programados</h3>'
         + `<p class="nv-ayuda">${datos!.programadoActivo
-          ? 'Cada uno sale solo por mail a las suscriptas el día de su fecha, a la mañana, cuando la nota ya está en la web.'
+          ? 'Cada uno sale solo por mail a las personas suscriptas el día de su fecha, a la mañana, cuando la nota ya está en la web.'
           : 'El envío automático está apagado: estas notas se publican solas en la web el día de su fecha, pero el mail no sale hasta que Sebas lo prenda.'}</p>`
         + prog.map((e) => `<div class="nv-item">
           <div class="nv-item__txt">
