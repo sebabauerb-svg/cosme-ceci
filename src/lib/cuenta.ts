@@ -33,7 +33,13 @@ export const cuentaActiva = () => perfilActivo() || formacionActiva();
 export const PACIENTE_COOKIE = 'cg_paciente';
 export const ACCESO_MIN = 20;          // el link que pide ella vence a los 20 minutos
 export const INVITACION_MIN = 72 * 60; // el que le manda Ceci para el registro, a los 3 días
-export const SESION_DIAS = 30;         // después queda conectada 30 días
+/**
+ * Sesión: queda conectada 90 días en ese dispositivo, y cada vez que entra se
+ * renueva (si le quedan menos de 60). Así, quien usa su cuenta aunque sea una
+ * vez cada dos meses no vuelve a pedir el link. "Salir" la cierra.
+ */
+export const SESION_DIAS = 90;
+const RENOVAR_SI_QUEDAN_DIAS = 60;
 
 /**
  * Solo para probar en un preview: con PERFIL_LINK_EN_PANTALLA=true, fuera de
@@ -56,6 +62,8 @@ export type Paciente = {
   email: string | null;
   telefono: string | null;
   registro_consentimiento_at: string | null;
+  /** Cuándo confirmó ella su nombre y teléfono en "Mis datos" (null = nunca). */
+  datos_at?: string | null;
 };
 
 /** Ficha con ese email. Si hubiera duplicadas, la más reciente. */
@@ -123,11 +131,59 @@ export async function pacienteActual(sql: any, cookies: AstroCookies): Promise<P
   const t = cookies.get(PACIENTE_COOKIE)?.value;
   if (!tokenFormaOk(t)) return null;
   const rows = (await sql`
-    select p.id, p.nombre, p.email, p.telefono, p.registro_consentimiento_at::text as registro_consentimiento_at
+    select p.id, p.nombre, p.email, p.telefono, p.registro_consentimiento_at::text as registro_consentimiento_at,
+           p.datos_at::text as datos_at, s.id as sesion_id,
+           s.expira_at < now() + make_interval(days => ${RENOVAR_SI_QUEDAN_DIAS}) as renovar
       from pacientes_sesiones s join pacientes p on p.id = s.paciente_id
      where s.token_hash = ${hash(t)} and s.expira_at > now()
   `) as any[];
-  return rows[0] ?? null;
+  const p = rows[0];
+  if (!p) return null;
+  if (p.renovar) {
+    // Renovación deslizante: no hace falta pedir otro link mientras la use.
+    try {
+      await sql`update pacientes_sesiones set expira_at = now() + make_interval(days => ${SESION_DIAS}) where id = ${p.sesion_id}`;
+      cookies.set(PACIENTE_COOKIE, t, {
+        httpOnly: true, secure: !import.meta.env.DEV, sameSite: 'lax', path: '/', maxAge: SESION_DIAS * 24 * 3600,
+      });
+    } catch { /* si no se pudo renovar, sigue la sesión que tenía */ }
+  }
+  const { sesion_id: _s, renovar: _r, ...paciente } = p;
+  return paciente as Paciente;
+}
+
+// ---------- Mis datos (nombre, apellido y teléfono que carga ella) ----------
+
+/** ¿Hay que pedirle sus datos? Si nunca los confirmó y el nombre de la ficha no
+ *  parece completo (una sola palabra, o algo como "x"), o no tiene teléfono. */
+export function faltanDatos(p: Pick<Paciente, 'nombre' | 'telefono' | 'datos_at'>): boolean {
+  if (p.datos_at) return false;
+  const palabras = String(p.nombre ?? '').trim().split(/\s+/).filter((w) => w.length >= 2);
+  return palabras.length < 2 || !p.telefono || !p.telefono.replace(/\D/g, '');
+}
+
+/** "Ana Laura Pérez Gómez" → { nombre: 'Ana Laura', apellido: 'Pérez Gómez' } (mejor esfuerzo, para precargar). */
+export function partirNombre(completo: string | null | undefined): { nombre: string; apellido: string } {
+  const w = String(completo ?? '').trim().split(/\s+/).filter(Boolean);
+  if (w.length < 2 || w.join(' ').length < 3) return { nombre: w.length === 1 && w[0].length >= 2 ? w[0] : '', apellido: '' };
+  if (w.length === 2) return { nombre: w[0], apellido: w[1] };
+  if (w.length === 3) return { nombre: w[0], apellido: w.slice(1).join(' ') };
+  return { nombre: w.slice(0, 2).join(' '), apellido: w.slice(2).join(' ') };
+}
+
+const soloLetras = /^[\p{L}][\p{L}\p{M}' .-]*$/u;
+export function datosValidos(b: any):
+  | { ok: true; nombre: string; apellido: string; telefono: string }
+  | { ok: false; error: string; campo: string } {
+  const limpio = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+  const nombre = limpio(b?.nombre, 60);
+  const apellido = limpio(b?.apellido, 60);
+  const telefono = limpio(b?.telefono, 40);
+  if (nombre.length < 2 || !soloLetras.test(nombre)) return { ok: false, campo: 'nombre', error: 'Escribí tu nombre.' };
+  if (apellido.length < 2 || !soloLetras.test(apellido)) return { ok: false, campo: 'apellido', error: 'Escribí tu apellido.' };
+  const digitos = telefono.replace(/\D/g, '');
+  if (digitos.length < 8 || digitos.length > 15) return { ok: false, campo: 'telefono', error: 'Revisá tu celular: por ejemplo 099 123 456.' };
+  return { ok: true, nombre, apellido, telefono };
 }
 
 export async function cerrarSesion(sql: any, cookies: AstroCookies) {

@@ -192,7 +192,7 @@ export const POST: APIRoute = async ({ request }) => {
             where id = ${reservaId}
           `;
           await alertarPagoSinTurno({
-            motivo: 'La clienta pagó, pero el horario ya lo tomó otra reserva. Hay que reprogramarla o devolverle el dinero.',
+            motivo: 'El paciente pagó, pero el horario ya lo tomó otra reserva. Hay que reprogramarla o devolverle el dinero.',
             paymentId: String(paymentId),
             reservaId,
             nombre: prev[0]?.nombre,

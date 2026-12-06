@@ -246,7 +246,7 @@ const vacias = (n: number, cols: number, numerar = true) =>
 export const MATERIALES = {
   'cuaderno-ver-tu-ser': {
     titulo: 'Cuaderno de trabajo: Aprende a Ver tu Ser',
-    subtitulo: 'Material para alumnas · Cosmetología Médica de Autor',
+    subtitulo: 'Material del curso · Cosmetología Médica de Autor',
     secciones: [
       {
         tipo: 'texto',

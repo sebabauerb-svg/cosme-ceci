@@ -1,0 +1,93 @@
+---
+import CuentaShell from '../../components/cuenta/CuentaShell.astro';
+import { getSql, ensurePerfil } from '../../lib/db';
+import { faltanDatos, pacienteActual, partirNombre, perfilActivo } from '../../lib/cuenta';
+import { site } from '../../data/site';
+
+// "Mis datos": nombre, apellido y celular que carga la paciente; van a su
+// ficha. La primera vez que entra con datos incompletos llega acá directo.
+export const prerender = false;
+if (!perfilActivo()) return Astro.redirect('/');
+Astro.response.headers.set('cache-control', 'no-store');
+
+const sql = getSql();
+await ensurePerfil(sql);
+const p = await pacienteActual(sql, Astro.cookies);
+if (!p) return Astro.redirect('/mi-cuenta');
+const primera = faltanDatos(p);
+const { nombre, apellido } = partirNombre(p.nombre);
+const tel = p.telefono && p.telefono.replace(/\D/g, '') ? p.telefono : '';
+---
+
+<CuentaShell title="Mis datos" nombre={nombre || null} activa="turnos" pacienteId={p.id} encabezado={primera ? 'Te damos la bienvenida' : 'Mis datos'}>
+  {!primera && <p class="mc__sub"><a href="/mi-cuenta">← Volver al inicio</a></p>}
+  <div class="mc__card">
+    {primera ? (
+      <>
+        <h2 class="mc__t">Antes de empezar, contanos quién sos</h2>
+        <p class="mc__sub">Con tu nombre completo y tu celular, Ceci te encuentra en su agenda y te puede escribir por tus turnos. Lo completás una sola vez.</p>
+      </>
+    ) : (
+      <p class="mc__sub" style="margin-top:0">Así figurás en la agenda de Ceci. Si algo cambió, corregilo acá.</p>
+    )}
+    <div id="dt-alert" class="mc__alert" role="alert" hidden></div>
+    <div id="dt-ok" class="mc__ok" role="status" hidden>Listo, guardamos tus datos.</div>
+    <form id="dt-form" class="mc-form" novalidate>
+      <div class="dt-par">
+        <label class="mc-campo">Nombre
+          <input type="text" id="dt-nombre" name="nombre" value={nombre} maxlength="60" autocomplete="given-name" required />
+        </label>
+        <label class="mc-campo">Apellido
+          <input type="text" id="dt-apellido" name="apellido" value={apellido} maxlength="60" autocomplete="family-name" required />
+        </label>
+      </div>
+      <label class="mc-campo">Celular
+        <input type="tel" id="dt-telefono" name="telefono" value={tel} maxlength="40" autocomplete="tel" inputmode="tel" placeholder="099 123 456" required />
+        <span class="mc-ayuda">Para recordarte los turnos por WhatsApp.</span>
+      </label>
+      <div class="mc-campo">Email
+        <span class="dt-fijo">{p.email}</span>
+        <span class="mc-ayuda">Es con el que entrás a tu cuenta. Para cambiarlo, escribile a Ceci al {site.contacto.whatsappDisplay}.</span>
+      </div>
+      <button type="submit" class="btn btn--primary">{primera ? 'Guardar y entrar' : 'Guardar cambios'}</button>
+    </form>
+  </div>
+</CuentaShell>
+
+<script define:vars={{ primera }}>
+  const form = document.getElementById('dt-form');
+  const alerta = document.getElementById('dt-alert');
+  const ok = document.getElementById('dt-ok');
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    alerta.hidden = true; ok.hidden = true;
+    form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
+    const btn = form.querySelector('button[type="submit"]');
+    const texto = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    try {
+      const res = await fetch('/api/cuenta/datos', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nombre: form.nombre.value, apellido: form.apellido.value, telefono: form.telefono.value }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.ok) {
+        if (primera) { location.href = '/mi-cuenta?bienvenida=1'; return; }
+        ok.hidden = false;
+      } else {
+        alerta.textContent = d.error || 'No pudimos guardar. Probá de nuevo.'; alerta.hidden = false;
+        const campo = d.campo && form.elements.namedItem(d.campo);
+        if (campo) { campo.setAttribute('aria-invalid', 'true'); campo.focus(); }
+      }
+    } catch {
+      alerta.textContent = 'Sin conexión. Probá de nuevo en un momento.'; alerta.hidden = false;
+    }
+    btn.disabled = false; btn.textContent = texto;
+  });
+</script>
+
+<style>
+  .dt-par { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+  .dt-fijo { font-weight: 400; color: var(--ink); padding: 0.2rem 0; overflow-wrap: anywhere; }
+  :global(.mc-form [aria-invalid='true']) { border-color: var(--clay-deep) !important; }
+</style>

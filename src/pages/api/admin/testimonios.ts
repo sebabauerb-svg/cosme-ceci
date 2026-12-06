@@ -50,7 +50,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       update testimonios set estado = ${estado}, revisado_at = now()
        where id = ${b.id} and estado <> 'retirado' returning id
     `) as any[];
-    if (!r.length) return json({ ok: false, error: 'Ese testimonio ya no está (la paciente lo retiró).' }, 404);
+    if (!r.length) return json({ ok: false, error: 'Ese testimonio ya no está (el paciente lo retiró).' }, 404);
     return json({ ok: true });
   } catch (err) {
     console.error('admin/testimonios POST', err instanceof Error ? err.message : err);

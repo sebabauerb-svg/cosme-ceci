@@ -1,0 +1,97 @@
+---
+import CuentaShell from '../../components/cuenta/CuentaShell.astro';
+import { getSql, ensurePerfil } from '../../lib/db';
+import { pacienteActual, perfilActivo, SESION_DIAS } from '../../lib/cuenta';
+import { portalActivo } from '../../lib/portal';
+import { formacionActiva } from '../../lib/cursos';
+import { site, whatsappLink } from '../../data/site';
+
+// "Cómo usar tu cuenta": guía corta para la paciente. Se abre con o sin sesión
+// (también sirve desde la pantalla de entrada).
+export const prerender = false;
+if (!perfilActivo()) return Astro.redirect('/');
+Astro.response.headers.set('cache-control', 'no-store');
+
+const sql = getSql();
+await ensurePerfil(sql);
+const p = await pacienteActual(sql, Astro.cookies);
+const conMensajes = portalActivo();
+const conCursos = formacionActiva();
+const meses = Math.round(SESION_DIAS / 30);
+const wa = whatsappLink('Hola Ceci! Tengo una duda con mi cuenta de la web.');
+
+const secciones = [
+  { t: 'Inicio', d: 'Lo próximo que tenés que hacer, tus tratamientos, tus turnos y cómo viene tu piel.' },
+  { t: 'Mi piel', d: 'Contás cómo sentís la piel y qué productos usás. Cada registro queda con su fecha y ves cómo vas cambiando.' },
+  ...(conMensajes ? [{ t: 'Mensajes', d: 'Le escribís a Ceci sobre tu tratamiento. No es para urgencias.' }] : []),
+  { t: 'Mi rutina', d: 'Lo último que te indicó Ceci y tus productos ordenados por mañana y noche.' },
+  ...(conCursos ? [{ t: 'Cursos', d: 'Los cursos que compraste, módulo por módulo, con tu avance.' }] : []),
+];
+---
+
+<CuentaShell title="Cómo usar tu cuenta" nombre={p?.nombre} activa="turnos" pacienteId={p?.id} encabezado="Cómo usar tu cuenta">
+  <p class="mc__sub"><a href="/mi-cuenta">← {p ? 'Volver al inicio' : 'Volver a entrar'}</a></p>
+
+  <section class="mc__card ay">
+    <h2 class="mc__t">Entrar</h2>
+    <ol class="ay__pasos">
+      <li>En <a href="/mi-cuenta">Mi cuenta</a> escribís el email con el que reservás con Ceci.</li>
+      <li>Te llega un mail con el botón <strong>“Entrar a mi cuenta”</strong>. Sirve una sola vez y vence a los 20 minutos; si no lo ves, revisá el correo no deseado.</li>
+      <li>Listo: tu sesión queda abierta en ese teléfono o computadora. <strong>No hace falta contraseña.</strong></li>
+    </ol>
+    <p class="mc__meta ay__nota">Mientras entres al menos una vez cada {meses} meses, no vas a tener que pedir el link de nuevo. Lo pedís otra vez si usás otro dispositivo, si borrás los datos del navegador o si tocaste “Salir”.</p>
+  </section>
+
+  <section class="mc__card ay">
+    <h2 class="mc__t">Tenela a mano en el celular</h2>
+    <p class="mc__meta">Guardala en la pantalla de inicio y se abre como una app, con tu sesión abierta.</p>
+    <div class="ay__dos">
+      <div>
+        <h3>iPhone (Safari)</h3>
+        <p class="mc__meta">Tocá el botón <strong>Compartir</strong> (el cuadrado con la flecha) y elegí <strong>“Agregar a inicio”</strong>.</p>
+      </div>
+      <div>
+        <h3>Android (Chrome)</h3>
+        <p class="mc__meta">Tocá el menú <strong>⋮</strong> arriba a la derecha y elegí <strong>“Agregar a la pantalla principal”</strong> o <strong>“Instalar”</strong>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="mc__card ay">
+    <h2 class="mc__t">Qué hay en cada parte</h2>
+    <dl class="ay__secs">
+      {secciones.map((s) => (<div><dt>{s.t}</dt><dd>{s.d}</dd></div>))}
+    </dl>
+  </section>
+
+  <section class="mc__card ay">
+    <h2 class="mc__t">Preguntas frecuentes</h2>
+    <details class="ay__faq"><summary>¿Cómo cambio el día de un turno?</summary><p>En Inicio, en el turno, tocá “Cambiar el horario”. Podés hacerlo hasta 24 horas antes (48 en San José). Después de eso, escribile a Ceci.</p></details>
+    <details class="ay__faq"><summary>¿Quién ve lo que cargo?</summary><p>Solo vos y Ceci. Tu registro de piel es información de salud: se guarda con tu permiso y podés pedir verla, corregirla o borrarla. <a href="/aviso-legal#mi-cuenta">Cómo se usan tus datos</a>.</p></details>
+    <details class="ay__faq"><summary>¿Cómo cambio mi nombre o mi celular?</summary><p>{p ? <>En <a href="/mi-cuenta/datos">Mis datos</a>.</> : 'Cuando entres, en Mis datos.'} El email no se cambia desde acá porque es con el que entrás: escribile a Ceci.</p></details>
+    <details class="ay__faq"><summary>No me llega el mail para entrar</summary><p>Revisá el correo no deseado y que el email sea el mismo con el que reservaste. Si sigue sin llegar, escribile a Ceci y lo revisa.</p></details>
+    <details class="ay__faq"><summary>Tengo una reacción o algo me preocupa</summary><p>No esperes una respuesta por la web: escribile a Ceci por WhatsApp al {site.contacto.whatsappDisplay} y, si es fuerte, consultá a tu médico.</p></details>
+  </section>
+
+  <div class="mc__acciones" style="justify-content:center">
+    <a class="btn btn--ghost" href={wa} target="_blank" rel="noopener">Escribirle a Ceci</a>
+  </div>
+</CuentaShell>
+
+<style>
+  .ay h3 { font-size: 1rem; margin: 0 0 0.25rem; }
+  .ay .mc__t { margin-top: 0; }
+  .ay__pasos { margin: 0.2rem 0 0; padding-left: 1.2rem; display: grid; gap: 0.55rem; line-height: 1.55; color: var(--ink-soft); }
+  .ay__pasos strong { color: var(--ink); }
+  .ay__nota { margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px solid var(--sand); }
+  .ay__dos { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); margin-top: 0.9rem; }
+  .ay__secs { margin: 0; display: grid; gap: 0.7rem; }
+  .ay__secs div { display: grid; gap: 0.1rem; }
+  .ay__secs dt { font-weight: 600; color: var(--ink); }
+  .ay__secs dd { margin: 0; color: var(--ink-soft); font-size: 0.92rem; line-height: 1.55; }
+  .ay__faq { border-top: 1px solid var(--sand); }
+  .ay__faq:first-of-type { border-top: 0; }
+  .ay__faq summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--ink); padding: 0.4rem 0; }
+  .ay__faq p { color: var(--ink-soft); font-size: 0.92rem; line-height: 1.6; margin: 0 0 0.8rem; }
+  .ay a { color: var(--sage-deep); font-weight: 600; }
+</style>

@@ -1,9 +1,9 @@
 ---
 import CuentaShell from '../../components/cuenta/CuentaShell.astro';
 import PlanesCuenta from '../../components/cuenta/PlanesCuenta.astro';
-import { getSql, ensurePlanesAgenda } from '../../lib/db';
+import { getSql, ensurePerfil, ensurePlanesAgenda } from '../../lib/db';
 import { planesDePaciente, type PlanPaciente } from '../../lib/planes-agenda';
-import { cuentaActiva, nombreConsulta, pacienteActual, perfilActivo, turnosDe } from '../../lib/cuenta';
+import { cuentaActiva, faltanDatos, nombreConsulta, pacienteActual, perfilActivo, turnosDe } from '../../lib/cuenta';
 import { hoyUY, vincularPendientes } from '../../lib/pacientes';
 import { site, whatsappLink } from '../../data/site';
 import { portalActivo, respuestasSinLeer, ultimaSesion } from '../../lib/portal';
@@ -25,9 +25,13 @@ Astro.response.headers.set('cache-control', 'no-store');
 const soloCursos = !perfilActivo();
 
 const sql = getSql();
+// ensurePerfil también en "solo cursos": pacienteActual lee datos_at.
 if (!soloCursos) await ensurePlanesAgenda(sql);
+else await ensurePerfil(sql);
 const p = await pacienteActual(sql, Astro.cookies);
 if (p && soloCursos) return Astro.redirect('/mi-cuenta/cursos');
+// Sin nombre completo o celular, primero "Mis datos" (alimenta la ficha de Ceci).
+if (p && faltanDatos(p)) return Astro.redirect('/mi-cuenta/datos');
 
 let proximos: any[] = [];
 let anteriores: any[] = [];
@@ -160,11 +164,25 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
           <p class="mc-ayuda">Desde tu cuenta ves tus cursos, cada módulo y tu avance. ¿Todavía no tenés uno? <a href="/formacion">Mirá los cursos</a>.</p>
         ) : (
           <p class="mc-ayuda">Desde tu cuenta ves tus turnos, las indicaciones de cada consulta, tu registro de piel y tus cursos. ¿Todavía no te atendiste con Ceci? <a href="/reservar">Reservá tu primera consulta</a>.</p>
+          <p class="mc-ayuda">Entrás una vez y tu sesión queda abierta en ese dispositivo: no tenés que pedir el link cada vez. <a href="/mi-cuenta/ayuda">Cómo funciona</a>.</p>
         )}
       </form>
     </div>
   ) : (
     <>
+      <section class="mc__card in-bienvenida" id="bienvenida" hidden>
+        <h2 class="mc__t">Tu cuenta, en tres cosas</h2>
+        <ol>
+          <li><strong>Inicio</strong> te muestra lo próximo que tenés que hacer.</li>
+          <li><strong>Mi piel</strong> guarda cómo te sentís y qué usás, para ver tu evolución con Ceci.</li>
+          <li><strong>Mi rutina</strong> tiene lo que Ceci te indicó, a mano para el día a día.</li>
+        </ol>
+        <p class="mc__meta">Tu sesión queda abierta en este dispositivo. Guardala en la pantalla de inicio del celular y se abre como una app.</p>
+        <div class="mc__acciones">
+          <a class="btn btn--ghost" href="/mi-cuenta/ayuda">Ver la guía</a>
+          <button type="button" class="mc__link" id="bienvenida-cerrar">Entendido</button>
+        </div>
+      </section>
       {principal && (
         <section class="in-paso" aria-label="Tu próximo paso">
           <span class="in-paso__sobre">{principal.sobre}</span>
@@ -333,6 +351,21 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
   }
 </script>
 
+<script>
+  // Bienvenida: la primera vez en este dispositivo (o al venir de completar sus datos).
+  const b = document.getElementById('bienvenida');
+  if (b) {
+    let vista = false;
+    try { vista = localStorage.getItem('cg-bienvenida') === '1'; } catch { /* sin storage */ }
+    if (!vista || new URLSearchParams(location.search).has('bienvenida')) b.hidden = false;
+    document.getElementById('bienvenida-cerrar')?.addEventListener('click', () => {
+      b.hidden = true;
+      try { localStorage.setItem('cg-bienvenida', '1'); } catch { /* sin storage */ }
+      if (location.search) history.replaceState(null, '', '/mi-cuenta');
+    });
+  }
+</script>
+
 <style>
   /* "Tu próximo paso": la única pieza oscura de la pantalla, para que se lea primero. */
   .in-paso {
@@ -366,4 +399,8 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
   .in-ant summary::after { content: '+'; margin-left: auto; font-family: var(--font-sans); font-size: 1.4rem; color: var(--ink-soft); }
   .in-ant[open] summary::after { content: '−'; }
   .in-ant .mc__card { margin-top: 0.6rem; }
+  .in-bienvenida { border-color: var(--sage); border-width: 1.5px; }
+  .in-bienvenida .mc__t { margin-top: 0; }
+  .in-bienvenida ol { margin: 0 0 0.8rem; padding-left: 1.2rem; display: grid; gap: 0.4rem; color: var(--ink-soft); line-height: 1.55; }
+  .in-bienvenida strong { color: var(--ink); }
 </style>

@@ -44,7 +44,7 @@ const HERRAMIENTAS = [
   <div class="ce-cab">
     <div>
       <h2>Contenido de los cursos</h2>
-      <p class="muted">Lo que leen las alumnas en cada módulo. Podés pegar desde Word o Google Docs: se conservan los títulos, las listas y las negritas.</p>
+      <p class="muted">Lo que leen tus estudiantes en cada módulo. Podés pegar desde Word o Google Docs: se conservan los títulos, las listas y las negritas.</p>
     </div>
   </div>
   <p class="ce-precios">
@@ -193,7 +193,7 @@ const HERRAMIENTAS = [
       mod.querySelectorAll<HTMLButtonElement>('[data-modo]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.modo === m)));
       escribir.hidden = m === 'vista';
       vista.hidden = m !== 'vista';
-      if (m === 'vista') vista.innerHTML = textoAHtml(ta.value) || '<p class="muted">Sin texto: la alumna ve «Contenido en preparación».</p>';
+      if (m === 'vista') vista.innerHTML = textoAHtml(ta.value) || '<p class="muted">Sin texto: quien hace el curso ve «Contenido en preparación».</p>';
     };
     mod.querySelectorAll<HTMLButtonElement>('[data-modo]').forEach((b) =>
       b.addEventListener('click', () => modo(b.dataset.modo as 'escribir' | 'vista'))
@@ -270,7 +270,7 @@ const HERRAMIENTAS = [
         await enviar({ texto: ta.value, video: video.value });
         original = { texto: ta.value, video: video.value };
         sinGuardar.delete(clave);
-        msg.textContent = 'Guardado. Ya lo ven las alumnas.'; msg.dataset.tono = 'ok';
+        msg.textContent = 'Guardado. Ya lo ven tus estudiantes.'; msg.dataset.tono = 'ok';
         estado.textContent = 'Editado · recién';
         estado.className = 'ce-estado ce-estado--panel';
       } catch (err) {

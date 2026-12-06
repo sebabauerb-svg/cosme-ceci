@@ -15,8 +15,8 @@ const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo
 ---
 
 <section class="card" data-tab="formacion">
-  <h2>Alumnas</h2>
-  <p class="muted">Quién compró cada curso. Cada alumna tiene su link personal: si no le llegó el mail, reenviáselo o mandáselo por WhatsApp.</p>
+  <h2>Estudiantes</h2>
+  <p class="muted">Quién compró cada curso. Cada estudiante tiene su link personal: si no le llegó el mail, reenviáselo o mandáselo por WhatsApp.</p>
 
   <div id="al-resumen" class="al-cifras"></div>
 
@@ -102,7 +102,7 @@ const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo
     const abiertos = new Set<string>();
 
     function pintar() {
-      if (!filas.length) { lista!.innerHTML = '<p class="ag-vacia">No hay alumnas con ese filtro.</p>'; return; }
+      if (!filas.length) { lista!.innerHTML = '<p class="ag-vacia">No hay estudiantes con ese filtro.</p>'; return; }
       lista!.innerHTML = `<ul class="al-lista">${filas.map((f) => {
         const tel = wa(f.telefono);
         const msgWa = f.link ? encodeURIComponent(`Hola ${f.nombre.split(' ')[0]}! Este es tu link para entrar a ${f.curso_nombre}: ${f.link}`) : '';
@@ -148,7 +148,7 @@ const productos = [...CURSOS, ...PACKS].map((x) => ({ id: x.id, titulo: x.titulo
         if (!d.ok) throw new Error(d.error || 'No se pudo leer la lista.');
         filas = d.alumnas;
         const r = d.resumen ?? { ventas: 0, total: 0 };
-        resumen.innerHTML = `<span><strong>${r.ventas}</strong> ${r.ventas === 1 ? 'alumna con acceso' : 'alumnas con acceso'}</span><span><strong>${pesos(r.total)}</strong> cobrado</span>`;
+        resumen.innerHTML = `<span><strong>${r.ventas}</strong> ${r.ventas === 1 ? 'estudiante con acceso' : 'estudiantes con acceso'}</span><span><strong>${pesos(r.total)}</strong> cobrado</span>`;
         pintar();
       } catch (err) { lista!.innerHTML = `<p class="ag-vacia">${esc((err as Error).message)}</p>`; }
     }

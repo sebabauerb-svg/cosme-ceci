@@ -131,7 +131,7 @@ function bloqueCobro(d: Datos) {
 function bloqueCambio(d: Datos) {
   if (!d.linkCambio) return '';
   return `<p style="font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b;margin:16px 0 0">
-    ¿Necesitás cambiar el horario? Podés elegir otro vos misma hasta ${anticipacionH(d.sede)} h antes del turno:
+    ¿Necesitás cambiar el horario? Podés elegir otro vos hasta ${anticipacionH(d.sede)} h antes del turno:
     <a href="${esc(d.linkCambio)}" style="color:#5d7a63;font-weight:600">cambiar mi horario</a>.
   </p>`;
 }
@@ -230,10 +230,10 @@ export async function notificarReserva(d: Datos) {
     const tareas: Promise<unknown>[] = [];
     const coordinar = d.via === 'coordinar';
     const notaCeci = coordinar
-      ? `La clienta reservó para ${d.paquete ? `pagar el tratamiento completo (${esc(d.paquete.nombre)}) por transferencia${d.paquete.monto != null ? ` ($${esc(d.paquete.monto)})` : ''}` : `señar por transferencia${d.sena != null ? ` ($${esc(d.sena)})` : ''}`} y el cupo quedó retenido 2 horas. Cuando veas el pago, confirmala (o rechazala) desde el panel: /admin → “Reservas a confirmar”.`
+      ? `El paciente reservó para ${d.paquete ? `pagar el tratamiento completo (${esc(d.paquete.nombre)}) por transferencia${d.paquete.monto != null ? ` ($${esc(d.paquete.monto)})` : ''}` : `señar por transferencia${d.sena != null ? ` ($${esc(d.sena)})` : ''}`} y el cupo quedó retenido 2 horas. Cuando veas el pago, confirmala (o rechazala) desde el panel: /admin → “Reservas a confirmar”.`
       : d.pagoOnline
-        ? 'La clienta está pagando por MercadoPago. Si el pago se acredita te llega otro aviso; no hace falta coordinar nada.'
-        : 'Coordiná el pago con la clienta para confirmar.';
+        ? 'El paciente está pagando por MercadoPago. Si el pago se acredita te llega otro aviso; no hace falta coordinar nada.'
+        : 'Coordiná el pago con el paciente para confirmar.';
     const montoSena = d.sena != null ? `$${esc(d.sena)}` : 'la seña';
     const queTransferir = d.paquete
       ? `${d.paquete.monto != null ? `$${esc(d.paquete.monto)}` : 'el valor'} del tratamiento completo`
@@ -329,7 +329,7 @@ export async function notificarReprogramacion(
         enviar(
           ceci,
           `🔁 ${d.nombre} cambió su turno${cuando ? ': ' + cuando : ''}`,
-          `<h2 style="font-family:Georgia,serif;color:#2a302b">Turno reprogramado por la paciente</h2>
+          `<h2 style="font-family:Georgia,serif;color:#2a302b">Turno reprogramado por el paciente</h2>
            ${d.antesLabel ? `<p style="font-family:system-ui;color:#55605a">Antes: ${esc(d.antesLabel)}</p>` : ''}
            ${bloqueDetalle(d)}
            <p style="color:#55605a">El horario anterior quedó libre. La seña y el cobro siguen igual.</p>`
@@ -382,7 +382,7 @@ export async function alertarPagoSinTurno(opts: {
       `<strong>Motivo:</strong> ${esc(opts.motivo)}`,
       `<strong>Pago MercadoPago:</strong> ${esc(opts.paymentId)}`,
       `<strong>Reserva:</strong> ${esc(opts.reservaId)}`,
-      opts.nombre ? `<strong>Clienta:</strong> ${esc(opts.nombre)}` : '',
+      opts.nombre ? `<strong>Paciente:</strong> ${esc(opts.nombre)}` : '',
       opts.telefono ? `<strong>WhatsApp:</strong> ${esc(opts.telefono)}` : '',
       opts.email ? `<strong>Email:</strong> ${esc(opts.email)}` : '',
       opts.monto != null ? `<strong>Monto:</strong> $${esc(opts.monto)} UYU` : '',
@@ -392,7 +392,7 @@ export async function alertarPagoSinTurno(opts: {
       `⚠️ Pago recibido SIN turno confirmado — revisar`,
       `<h2 style="font-family:Georgia,serif;color:#a76a4b">Atención: pago acreditado sin turno</h2>
        <div style="font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b">${filas.map((f) => `<p style="margin:4px 0">${f}</p>`).join('')}</div>
-       <p style="font-family:system-ui;color:#55605a">Contactá a la clienta para reprogramar o devolver el dinero desde MercadoPago (Actividad → el pago → Devolver dinero).</p>`
+       <p style="font-family:system-ui;color:#55605a">Contactá al paciente para reprogramar o devolver el dinero desde MercadoPago (Actividad → el pago → Devolver dinero).</p>`
     );
   } catch {
     /* nunca bloquear el webhook por un error de email */
@@ -429,7 +429,7 @@ export async function notificarVolverConsulta(d: {
        <p style="${P}">¿Preferís coordinarlo por WhatsApp? Escribinos al ${esc(site.contacto.whatsappDisplay)} y lo vemos.</p>
        <p style="${P}">Un abrazo,<br />Ceci</p>
        <p style="font-family:system-ui,sans-serif;font-size:12px;line-height:1.6;color:#55605a;margin:22px 0 0;padding-top:14px;border-top:1px solid #e4e0d8">
-         Te escribimos porque te atendiste con nosotras. Si no querés recibir más estos recordatorios de seguimiento,
+         Te escribimos porque te atendiste con Ceci. Si no querés recibir más estos recordatorios de seguimiento,
          <a href="${esc(d.linkBaja)}" style="color:#55605a">tocá acá</a>. Los avisos de tus turnos te siguen llegando igual.
        </p>
        </div>`
@@ -552,7 +552,7 @@ export async function notificarCompra(d: DatosCompra, opts: { checkout?: boolean
                ? 'Va a pagar por transferencia. Cuando veas el pago, confirmala desde el panel: /admin → Reservas → “Reservas a confirmar”.'
                : opts.checkout
                  ? 'Está pagando por Mercado Pago. Si el pago se acredita te llega otro aviso.'
-                 : 'Mercado Pago no respondió: coordiná el pago con la clienta.'
+                 : 'Mercado Pago no respondió: coordiná el pago con el paciente.'
            }</p>`
         )
       );
@@ -638,7 +638,7 @@ export async function notificarCursoPagado(d: {
     const alumna = enviar(
       d.email,
       `Tu acceso al curso ${d.curso} — Cecilia Gutiérrez · Cosmetología Médica`,
-      `<h2 style="font-family:Georgia,serif;color:#2a302b">¡Bienvenida a ${esc(d.curso)}!</h2>
+      `<h2 style="font-family:Georgia,serif;color:#2a302b">¡Te damos la bienvenida a ${esc(d.curso)}!</h2>
        <p style="font-family:system-ui;color:#2a302b;line-height:1.6">${esc(d.nombre)}, recibimos tu pago por Mercado Pago (${esc(d.monto)}${d.cuotas && d.cuotas > 1 ? ` en ${d.cuotas} cuotas` : ''}).</p>
        <p style="font-family:system-ui;color:#2a302b;line-height:1.6">Desde este link entrás a las clases y a tu material descargable, cuando quieras:</p>
        ${boton}
@@ -649,10 +649,10 @@ export async function notificarCursoPagado(d: {
       ? enviar(
           ceci,
           `🎓 Curso vendido: ${d.nombre} (${d.curso})`,
-          `<h2 style="font-family:Georgia,serif;color:#2a302b">Nueva alumna</h2>
+          `<h2 style="font-family:Georgia,serif;color:#2a302b">Nueva inscripción</h2>
            <div style="font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b">
              <p style="margin:4px 0"><strong>Curso:</strong> ${esc(d.curso)}</p>
-             <p style="margin:4px 0"><strong>Alumna:</strong> ${esc(d.nombre)}</p>
+             <p style="margin:4px 0"><strong>Quién:</strong> ${esc(d.nombre)}</p>
              <p style="margin:4px 0"><strong>Email:</strong> ${esc(d.email)}</p>
              ${d.telefono ? `<p style="margin:4px 0"><strong>WhatsApp:</strong> ${esc(d.telefono)}</p>` : ''}
              <p style="margin:4px 0"><strong>Pagó:</strong> ${esc(d.monto)} por Mercado Pago</p>
@@ -743,7 +743,7 @@ export async function enviarAccesoCurso(d: {
     return await enviar(
       d.email,
       `${d.reenvio ? 'Tu link' : 'Tu acceso'} al curso ${d.curso} — Cecilia Gutiérrez · Cosmetología Médica`,
-      `<h2 style="font-family:Georgia,serif;color:#2a302b">${d.reenvio ? 'Acá está tu acceso' : `¡Bienvenida a ${esc(d.curso)}!`}</h2>
+      `<h2 style="font-family:Georgia,serif;color:#2a302b">${d.reenvio ? 'Acá está tu acceso' : `¡Te damos la bienvenida a ${esc(d.curso)}!`}</h2>
        <p style="font-family:system-ui;color:#2a302b;line-height:1.6">${esc(d.nombre)}, ${
          d.reenvio
            ? `te reenviamos el link de <strong>${esc(d.curso)}</strong>.`

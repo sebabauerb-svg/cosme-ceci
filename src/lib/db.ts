@@ -408,7 +408,7 @@ export async function ensureSeguimiento(sql: any) {
  *  - pacientes_accesos: links mágicos de un solo uso (se guarda el hash, no el
  *    token) que vencen a los 20 minutos.
  *  - pacientes_sesiones: sesión de la paciente en la web (cookie con un token
- *    al azar; acá queda solo el hash), 30 días.
+ *    al azar; acá queda solo el hash), 90 días que se renuevan al usarla.
  *  - pacientes.registro_consentimiento_at: cuándo aceptó ella que se guarde su
  *    registro de piel (dato de salud, Ley 18.331). Es aparte del
  *    consentimiento_fecha que firma en consulta.
@@ -418,6 +418,8 @@ export async function ensureSeguimiento(sql: any) {
 export async function ensurePerfil(sql: any) {
   await ensureSeguimiento(sql);
   await sql`alter table pacientes add column if not exists registro_consentimiento_at timestamptz`;
+  // Mis datos (dic-2026): cuándo confirmó ella su nombre, apellido y teléfono desde Mi cuenta.
+  await sql`alter table pacientes add column if not exists datos_at timestamptz`;
   await sql`
     create table if not exists pacientes_accesos (
       id uuid primary key default gen_random_uuid(),
