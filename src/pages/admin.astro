@@ -581,13 +581,18 @@ if (authed) {
                 <label class="nv-campo">Asunto
                   <input type="text" name="asunto" maxlength="120" required />
                 </label>
-                <label class="nv-campo">Unas líneas tuyas <span class="nv-ayuda">(opcional; van arriba de las novedades)</span>
-                  <textarea name="intro" rows="4" maxlength="2000"></textarea>
-                </label>
+                <label class="nv-campo" for="nl-intro">Unas líneas tuyas <span class="nv-ayuda">(opcional; van arriba de las novedades)</span></label>
+                <div class="nl-formato" role="toolbar" aria-label="Formato del texto">
+                  <button type="button" class="nl-formato__btn" data-marca="**" title="Negrita"><strong>N</strong> Negrita</button>
+                  <button type="button" class="nl-formato__btn" data-marca="*" title="Cursiva"><em>C</em> Cursiva</button>
+                  <span class="nv-ayuda">Marcá una parte del texto y tocá el botón. En el mail se ve con formato.</span>
+                </div>
+                <textarea id="nl-intro" name="intro" rows="4" maxlength="2000"></textarea>
                 <p class="nv-aviso">Sin prometer curas ni resultados garantizados, sin cifras sin fuente, sin precios de tratamientos.</p>
               </fieldset>
               <fieldset class="nl-paso">
                 <legend>3. Revisalo y mandalo</legend>
+                <p id="nl-falta" class="nl-falta" role="status"></p>
                 <div class="nv-acciones">
                   <button type="button" class="btn btn--ghost" id="nl-ver">Ver cómo queda</button>
                 </div>
@@ -601,6 +606,7 @@ if (authed) {
                   <button type="button" class="btn btn--primary" id="nl-enviar" disabled>Enviar</button>
                   <span id="nl-msg" class="guardar__msg" role="status"></span>
                 </div>
+                <div id="nl-ok" class="nl-ok" role="status" tabindex="-1" hidden></div>
               </fieldset>
               <iframe id="nl-vista" class="nl-vista" title="Vista previa del mail" sandbox="allow-same-origin" hidden></iframe>
             </form>
@@ -2934,13 +2940,26 @@ if (authed) {
       }).join('');
     }
 
+    const faltaEl = document.getElementById('nl-falta')!;
+    const okEl = document.getElementById('nl-ok')!;
+
     function actualizarBotones() {
       const d = datos;
       const n = elegidas.length;
-      const listo = n >= 1 && n <= 3 && !!campo('asunto').value.trim();
+      const sinAsunto = !campo('asunto').value.trim();
+      const listo = n >= 1 && n <= 3 && !sinAsunto;
       btnEnviar.disabled = !listo || !d?.resend || !d.confirmados || !d.cupoHoy;
       btnProbar.disabled = !listo || !d?.resend;
       btnVer.disabled = !listo;
+      // Los botones bloqueados dicen por qué (antes parecía que no hacían nada).
+      const falta = !n ? 'Para ver, probar o enviar el mail, primero marcá al menos una novedad en el paso 1.'
+        : sinAsunto ? 'Falta el asunto (paso 2).'
+        : !d?.resend ? 'Los mails todavía no están conectados.'
+        : !d.confirmados ? 'Todavía no hay nadie suscripto para enviar.'
+        : !d.cupoHoy ? 'Hoy ya se usó el cupo de mails del newsletter. Mañana se puede enviar.'
+        : '';
+      faltaEl.textContent = falta;
+      faltaEl.hidden = !falta;
       // Con 3 elegidas, las demás quedan bloqueadas.
       listaEl.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((c) => { c.disabled = !c.checked && n >= 3; });
     }
@@ -2962,6 +2981,7 @@ if (authed) {
         campo('asunto').value = primera ? primera.titulo : '';
       }
       vista.hidden = true;
+      okEl.hidden = true;
       pintarFotos();
       actualizarBotones();
     });
@@ -2978,20 +2998,29 @@ if (authed) {
     });
 
     btnProbar.addEventListener('click', async () => {
-      btnProbar.disabled = true; msg.textContent = 'Mandando la prueba…';
+      btnProbar.disabled = true; msg.textContent = 'Mandando la prueba…'; okEl.hidden = true;
       try {
         await api({ accion: 'prueba', ...cuerpo(), para: campo('para').value });
-        msg.textContent = `Listo: revisá ${campo('para').value} (el asunto empieza con "[Prueba]").`;
+        msg.textContent = '';
+        mostrarOk(`Prueba enviada a ${campo('para').value}. El asunto empieza con "[Prueba]"; si no la ves en unos minutos, mirá en Promociones o Spam.`);
       } catch (err) { msg.textContent = (err as Error).message; }
       actualizarBotones();
     });
 
+    /** Recuadro bien visible con el resultado (pedido de Ceci: que quede claro que salió). */
+    function mostrarOk(t: string) {
+      okEl.textContent = t;
+      okEl.hidden = false;
+      okEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
     function avisarResultado(d: any) {
       datos = { ...datos!, ...d };
       pintarResumen(); pintarEnvios();
-      msg.textContent = d.faltan > 0
-        ? `Se mandaron ${d.enviados}. Faltan ${d.faltan}: se terminó el cupo de hoy. Mañana tocá "Continuar envío".`
-        : `¡Listo! Se mandó a ${plural(d.hechos, 'persona', 'personas')}.`;
+      msg.textContent = '';
+      mostrarOk(d.faltan > 0
+        ? `Se envió el newsletter a ${plural(d.enviados, 'persona', 'personas')}. Faltan ${d.faltan}: se terminó el cupo de hoy. Mañana tocá "Continuar envío" en Envíos anteriores.`
+        : `¡Listo! Se envió el newsletter a ${plural(d.hechos, 'persona', 'personas')}.`);
     }
 
     // Confirmación en dos toques (sin confirm(), que algunos navegadores bloquean):
@@ -3013,8 +3042,28 @@ if (authed) {
         campo('asunto').value = ''; campo('intro').value = '';
         vista.hidden = true;
         pintarEntradas(); pintarFotos();
-      } catch (err) { msg.textContent = (err as Error).message; }
+      } catch (err) {
+        pintarResumen(); // vuelve el texto del botón (quedaba en "Tocá de nuevo para enviar")
+        msg.textContent = (err as Error).message;
+      }
       actualizarBotones();
+    });
+
+    // Negrita y cursiva: envuelve lo marcado con ** o * (el mail lo muestra con formato).
+    document.querySelector('.nl-formato')!.addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-marca]');
+      if (!b) return;
+      const t = campo('intro') as unknown as HTMLTextAreaElement;
+      const m = b.dataset.marca!;
+      let [a, z] = [t.selectionStart, t.selectionEnd];
+      // Los espacios de las puntas quedan afuera de las marcas (el doble clic suele tomarlos).
+      while (a < z && /\s/.test(t.value[a])) a++;
+      while (z > a && /\s/.test(t.value[z - 1])) z--;
+      const sel = t.value.slice(a, z) || (m === '**' ? 'texto en negrita' : 'texto en cursiva');
+      t.setRangeText(m + sel + m, a, z, 'end');
+      t.setSelectionRange(a + m.length, a + m.length + sel.length);
+      t.focus();
+      vista.hidden = true;
     });
 
     enviosEl.addEventListener('click', async (ev) => {
@@ -3762,6 +3811,15 @@ if (authed) {
   .nl-ent input { flex-shrink: 0; width: 1.1rem; height: 1.1rem; margin-top: 0.2rem; accent-color: var(--sage-deep); }
   .nl-ent__txt { display: grid; gap: 0.15rem; min-width: 0; }
   .nl-prueba { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; }
+  /* Bloqueado tiene que verse bloqueado: antes era igual al activo y parecía que no andaba. */
+  .nl-form .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+  .nl-falta { margin: 0 0 0.8rem; padding: 0.6rem 0.85rem; border-left: 3px solid var(--sand); background: var(--white); border-radius: var(--radius-sm); font-size: 0.9rem; color: var(--ink); }
+  .nl-falta[hidden], .nl-ok[hidden] { display: none; }
+  .nl-ok { margin-top: 1rem; padding: 0.9rem 1.1rem; border: 1px solid var(--sage); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--sage) 16%, var(--white)); color: var(--sage-deep); font-weight: 600; }
+  .nl-formato { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.35rem 0 0.35rem; }
+  .nl-formato__btn { font: inherit; font-size: 0.85rem; padding: 0.3rem 0.65rem; border: 1px solid var(--sand); border-radius: var(--radius-sm); background: var(--white); color: var(--ink); cursor: pointer; }
+  .nl-formato__btn:hover { border-color: var(--sage); }
+  .nl-formato__btn:focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; }
   .nl-prueba .nv-campo { flex: 1 1 240px; }
   .nl-vista { width: 100%; height: 640px; border: 1px solid var(--sand); border-radius: var(--radius); background: var(--white); }
   .nl-vista[hidden] { display: none; }
