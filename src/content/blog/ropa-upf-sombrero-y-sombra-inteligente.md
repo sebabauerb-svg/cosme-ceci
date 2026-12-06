@@ -22,6 +22,6 @@ Aquí es donde entra en juego la fotoprotección textil certificada, medida bajo
 📚 Evidencia científica / Fuentes
 
 - Sociedad Argentina de Dermatología (SAD). 33ª Campaña Nacional de Prevención del Cáncer de Piel.
-- Gambichler T, et al. Protection against ultraviolet radiation by commercial summer clothing (BMC Dermatology).
+- [Gambichler T, et al. Protection against ultraviolet radiation by commercial summer clothing (BMC Dermatology).](https://pubmed.ncbi.nlm.nih.gov/?term=%22Protection+against+ultraviolet+radiation+by+commercial+summer+clothing%22)
 
 [Agendar evaluación estacional →](/reservar)

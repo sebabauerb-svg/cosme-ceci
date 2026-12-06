@@ -19,7 +19,7 @@ Volver a la ciencia de la biocompatibilidad: Si buscás reparar la barrera lipí
 
 📚 Evidencia científica / Fuentes
 
-- Bos JD, Meinardi MM. The 500 Dalton rule for the skin penetration of chemical compounds and drugs (Experimental Dermatology).
-- Elias PM. Stratum corneum defensive functions: an integrated view (Journal of Investigative Dermatology).
+- [Bos JD, Meinardi MM. The 500 Dalton rule for the skin penetration of chemical compounds and drugs (Experimental Dermatology).](https://pubmed.ncbi.nlm.nih.gov/?term=%22The+500+Dalton+rule+for+the+skin+penetration+of+chemical+compounds+and+drugs%22)
+- [Elias PM. Stratum corneum defensive functions: an integrated view (Journal of Investigative Dermatology).](https://pubmed.ncbi.nlm.nih.gov/?term=%22Stratum+corneum+defensive+functions%3A+an+integrated+view%22)
 
 [Agendar evaluación estacional →](/reservar)

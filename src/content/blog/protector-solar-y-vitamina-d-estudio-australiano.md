@@ -21,6 +21,6 @@ Los propios investigadores del estudio australiano aclaran que no recomiendan ab
 📚 Evidencia científica / Fuentes
 
 - *Vitamin D deficiency attributable to routine use of sunscreen in Australia.* Public Health Research & Practice (diciembre 2026).
-- Passeron T, et al. Sunscreen photoprotection and vitamin D status (British Journal of Dermatology).
+- [Passeron T, et al. Sunscreen photoprotection and vitamin D status (British Journal of Dermatology).](https://pubmed.ncbi.nlm.nih.gov/?term=%22Sunscreen+photoprotection+and+vitamin+D+status%22)
 
 [Agendar evaluación estacional →](/reservar)

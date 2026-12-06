@@ -5,7 +5,7 @@ fecha: 2026-12-13
 autora: "Ceci"
 tipo: nota
 publicado: true
-imagen: espacio-1
+imagen: verano-1
 newsletter: true
 ---
 La piel es un órgano dinámico y altamente sensible a las variaciones ambientales de temperatura, humedad relativa y radiación ultravioleta. Pretender sostener exactamente la misma rutina de activos intensos en pleno diciembre en Uruguay que durante los meses fríos compromete de forma directa la integridad de la barrera epitelial.
@@ -16,11 +16,11 @@ Con el ascenso térmico y el aumento de la sudoración, las glándulas sebáceas
 - Escudo antioxidante diurno: Durante el día, la piel destina su energía a defenderse del entorno. Incorporar sueros con vitamina C estabilizada, ácido ferúlico o ectoína antes del fotoprotector ayuda a neutralizar los radicales libres inducidos por la radiación UV e infrarroja, potenciando la defensa celular.
 - Vehículos fluidos y biocompatibles: En verano, las cremas densas y altamente oclusivas pueden generar sensación de pesadez o congestionar el folículo. Es momento de migrar hacia emulsiones ligeras o geles-crema con ácido hialurónico, glicerina y pantenol durante el día, reservando los lípidos reparadores (ceramidas o escualano) para la noche.
 
-Cuidar la piel con inteligencia clínica significa anticiparse al cambio climático y elegir la sobriedad formulativa por encima del exceso.
+Cuidar la piel con inteligencia clínica significa anticiparse al cambio de estación y elegir la sobriedad formulativa por encima del exceso.
 
 📚 Evidencia científica / Fuentes
 
-- Denda M, et al. Influence of environmental humidity on epidermal permeability barrier homeostasis (Journal of Investigative Dermatology).
-- Pinnell SR. Cutaneous photodamage, oxidative stress, and topical antioxidant protection (JAAD).
+- [Denda M, et al. Influence of environmental humidity on epidermal permeability barrier homeostasis (Journal of Investigative Dermatology).](https://pubmed.ncbi.nlm.nih.gov/?term=%22Influence+of+environmental+humidity+on+epidermal+permeability+barrier+homeostasis%22)
+- [Pinnell SR. Cutaneous photodamage, oxidative stress, and topical antioxidant protection (JAAD).](https://pubmed.ncbi.nlm.nih.gov/?term=%22Cutaneous+photodamage%2C+oxidative+stress%2C+and+topical+antioxidant+protection%22)
 
 [Agendar evaluación estacional →](/reservar)

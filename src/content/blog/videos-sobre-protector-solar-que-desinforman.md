@@ -1,5 +1,5 @@
 ---
-titulo: "1 de cada 5 videos sobre protector solar en redes desinforma: cómo filtrar el ruido viral"
+titulo: "1 de cada 3 videos sobre protector solar en redes desinforma: cómo filtrar el ruido viral"
 descripcion: "Un estudio reciente analizó el contenido sobre fotoprotección en TikTok. Tres preguntas simples para evaluar lo que ves antes de cambiar tu rutina."
 fecha: 2027-01-10
 autora: "Ceci"
@@ -21,6 +21,6 @@ La cosmética médica se rige por la evidencia toxicológica y regulatoria, no p
 📚 Evidencia científica / Fuentes
 
 - *Sunscreen Messaging on TikTok: A Cross-Sectional Analysis of Misinformation Themes, Public Engagement, and Creator Characteristics.* Journal of Drugs in Dermatology (diciembre 2026).
-- Burnett ME, Wang SQ. Current sunscreen controversies: a critical review.
+- [Burnett ME, Wang SQ. Current sunscreen controversies: a critical review.](https://pubmed.ncbi.nlm.nih.gov/?term=%22Current+sunscreen+controversies%3A+a+critical+review%22)
 
 [Agendar evaluación estacional →](/reservar)
