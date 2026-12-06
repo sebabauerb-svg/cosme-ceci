@@ -12,6 +12,15 @@ export const GALERIA = [
   { id: 'espacio-1', etiqueta: 'El espacio (1)' },
   { id: 'espacio-2', etiqueta: 'El espacio (2)' },
   { id: 'espacio-3', etiqueta: 'El espacio (3)' },
+  // Ediciones de verano 2026-27 (imágenes que pasó Ceci con cada nota).
+  { id: 'verano-1', etiqueta: 'Verano 1 · Productos' },
+  { id: 'verano-2', etiqueta: 'Verano 2 · Protector en el rostro' },
+  { id: 'verano-3', etiqueta: 'Verano 3 · Cremas y calma' },
+  { id: 'verano-4', etiqueta: 'Verano 4 · Crema sobre la piel' },
+  { id: 'verano-5', etiqueta: 'Verano 5 · Sérum' },
+  { id: 'verano-6', etiqueta: 'Verano 6 · Aire libre' },
+  { id: 'verano-7', etiqueta: 'Verano 7 · Texturas' },
+  { id: 'verano-8', etiqueta: 'Verano 8 · Cuidado en cabina' },
 ] as const;
 
 export type FotoId = (typeof GALERIA)[number]['id'];

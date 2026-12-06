@@ -44,6 +44,31 @@ No hace falta cerrar con "agendá tu consulta": cada entrada ya trae ese botón 
 Hay dos borradores de ejemplo para tomar de modelo: "Skin cycling" (novedad) y "Primavera: momento
 de revisar tu protector solar" (tip). Están sin publicar hasta que Ceci revise el texto.
 
+## Programar una entrada (que salga sola otro día)
+
+Poné en **Fecha** un día futuro y dejá marcada **Publicada**: en la lista queda como
+**Programada** y ese día, a la mañana (cerca de las 9), aparece sola en la web. Hasta entonces
+no se ve en el sitio ni en Google.
+
+Si además el archivo tiene `newsletter: true` (hoy se carga a mano en el `.md`; el panel lo
+respeta al editar), ese mismo día, cerca de las 10, sale sola por mail a las suscriptas: el
+asunto es el título y la foto es la portada de la entrada. En **Newsletter → Programados** se
+ve la lista de lo que va a salir. Para frenar una: despublicala o cambiale la fecha antes de ese
+día.
+
+**Configuración (Sebas), en Vercel → Environment Variables (Production):**
+
+- `DEPLOY_HOOK_URL`: la URL de un Deploy Hook (Vercel → Settings → Git → Deploy Hooks, rama
+  `main`). El cron `/api/cron/publicar-programadas` (todos los días 12:00 UTC) la llama solo
+  cuando hay una entrada cuya fecha llegó y todavía no está en la web. Sin esta variable las
+  programadas no aparecen hasta el próximo deploy.
+- `NEWSLETTER_PROGRAMADO_ACTIVO=1`: prende el envío automático por mail
+  (`/api/cron/newsletter`, todos los días 13:00 UTC). **Arranca apagado.** Solo manda si la
+  página ya está en la web; si ese día falla, reintenta hasta dos días después y nunca manda
+  dos veces la misma entrada. Respeta el tope diario (`NEWSLETTER_TOPE_DIARIO`): si la lista
+  no entra en un día, sigue al siguiente.
+- Los dos usan el `CRON_SECRET` de siempre.
+
 ## Cómo funciona por dentro (Sebas)
 
 Cada entrada es un archivo `.md` en `src/content/blog/`. El panel no usa la base de datos: al

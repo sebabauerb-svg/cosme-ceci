@@ -11,6 +11,8 @@ import {
   htmlNewsletter,
   leerFotos,
   normalizarEmail,
+  programadoActivo,
+  programadosFuturos,
   resendConfigurado,
   topeDiario,
   type EntradaNl,
@@ -54,6 +56,9 @@ export const GET: APIRoute = async ({ cookies }) => {
       // Galería de fotos fijas para elegir (miniaturas servidas por este mismo sitio).
       galeria: GALERIA.map((f) => ({ ...f, miniatura: rutaFoto(f.id) })),
       cabeceraPorDefecto: CABECERA_POR_DEFECTO,
+      // Entradas que van a salir solas por mail el día de su fecha.
+      programados: await programadosFuturos(),
+      programadoActivo: programadoActivo(),
       ...(await resumen(sql)),
     });
   } catch (e) {

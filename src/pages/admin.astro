@@ -531,7 +531,7 @@ if (authed) {
                     <option value="nota">Nota (artículo largo)</option>
                   </select>
                 </label>
-                <label class="nv-campo">Fecha
+                <label class="nv-campo">Fecha <span class="nv-ayuda">(con una fecha futura queda programada: sale sola ese día)</span>
                   <input type="date" name="fecha" required />
                 </label>
               </div>
@@ -605,6 +605,7 @@ if (authed) {
               <iframe id="nl-vista" class="nl-vista" title="Vista previa del mail" sandbox="allow-same-origin" hidden></iframe>
             </form>
 
+            <div id="nl-programados"></div>
             <div id="nl-envios"></div>
 
             <details class="sus" id="sus">
@@ -2460,19 +2461,21 @@ if (authed) {
 
     function pintar() {
       if (!entradas.length) { lista!.innerHTML = '<p class="ag-vacia">Todavía no hay entradas. Tocá "Nueva entrada" para escribir la primera.</p>'; return; }
-      lista!.innerHTML = entradas.map((e) => `
+      // Publicada con fecha futura = programada: sale sola en la web ese día.
+      const hoy = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+      lista!.innerHTML = entradas.map((e) => { const prog = e.publicado && e.fecha > hoy; return `
         <div class="nv-item" data-slug="${esc(e.slug)}">
           <div class="nv-item__txt">
             <span class="nv-item__meta"><span class="nv-tipo">${TIPO_LBL[e.tipo] || e.tipo}</span> · ${fmt(e.fecha)}</span>
             <strong class="nv-item__tit">${esc(e.titulo)}</strong>
-            <span class="nv-estado ${e.publicado ? 'is-pub' : ''}">${e.publicado ? 'Publicada' : 'Borrador'}</span>
+            <span class="nv-estado ${e.publicado && !prog ? 'is-pub' : ''}">${prog ? `Programada: sale el ${fmt(e.fecha)}` : e.publicado ? 'Publicada' : 'Borrador'}</span>
           </div>
           <div class="nv-item__acc">
-            ${e.publicado ? `<a class="btn btn--ghost btn--sm" href="/blog/${esc(e.slug)}" target="_blank" rel="noopener">Ver</a>` : ''}
+            ${e.publicado && !prog ? `<a class="btn btn--ghost btn--sm" href="/blog/${esc(e.slug)}" target="_blank" rel="noopener">Ver</a>` : ''}
             <button type="button" class="btn btn--ghost btn--sm" data-acc="editar">Editar</button>
             <button type="button" class="btn btn--ghost btn--sm" data-acc="toggle">${e.publicado ? 'Despublicar' : 'Publicar'}</button>
           </div>
-        </div>`).join('');
+        </div>`; }).join('');
     }
 
     async function cargar() {
@@ -2811,7 +2814,7 @@ if (authed) {
     type Entrada = { slug: string; titulo: string; descripcion: string; tipo: string; fecha: string; borrador?: boolean };
     type Envio = { id: string; asunto: string; total: number; enviados: number; created_at: string; terminado_at: string | null };
     type Foto = { id: string; etiqueta: string; miniatura: string };
-    type Datos = { resend: boolean; pruebaA: string; entradas: Entrada[]; confirmados: number; pendientes: number; bajas: number; cupoHoy: number; tope: number; envios: Envio[]; galeria: Foto[]; cabeceraPorDefecto: string };
+    type Datos = { resend: boolean; pruebaA: string; entradas: Entrada[]; confirmados: number; pendientes: number; bajas: number; cupoHoy: number; tope: number; envios: Envio[]; galeria: Foto[]; cabeceraPorDefecto: string; programados?: { slug: string; titulo: string; fecha: string }[]; programadoActivo?: boolean };
     let datos: Datos | null = null;
     let elegidas: string[] = [];
     // Fotos del mail: la de arriba (siempre una) y, opcional, una por novedad.
@@ -2892,7 +2895,26 @@ if (authed) {
       actualizarBotones();
     }
 
+    /** Entradas con fecha futura que van a salir solas por mail (se cargan en el .md con `newsletter: true`). */
+    function pintarProgramados() {
+      const el = document.getElementById('nl-programados')!;
+      const prog = datos!.programados || [];
+      if (!prog.length) { el.innerHTML = ''; return; }
+      el.innerHTML = '<h3 class="nl-hist">Programados</h3>'
+        + `<p class="nv-ayuda">${datos!.programadoActivo
+          ? 'Cada uno sale solo por mail a las suscriptas el día de su fecha, a la mañana, cuando la nota ya está en la web.'
+          : 'El envío automático está apagado: estas notas se publican solas en la web el día de su fecha, pero el mail no sale hasta que Sebas lo prenda.'}</p>`
+        + prog.map((e) => `<div class="nv-item">
+          <div class="nv-item__txt">
+            <span class="nv-item__meta">${fmt(e.fecha)}</span>
+            <strong class="nv-item__tit">${esc(e.titulo)}</strong>
+            <span class="nv-estado">${datos!.programadoActivo ? 'Sale sola ese día' : 'Mail apagado'}</span>
+          </div>
+        </div>`).join('');
+    }
+
     function pintarEnvios() {
+      pintarProgramados();
       const env = datos!.envios;
       if (!env.length) { enviosEl.innerHTML = ''; return; }
       enviosEl.innerHTML = '<h3 class="nl-hist">Envíos anteriores</h3>' + env.map((e) => {

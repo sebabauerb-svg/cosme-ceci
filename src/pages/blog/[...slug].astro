@@ -4,7 +4,7 @@ import Nav from '../../components/Nav.astro';
 import Footer from '../../components/Footer.astro';
 import WhatsappFloat from '../../components/WhatsappFloat.astro';
 import Suscripcion from '../../components/Suscripcion.astro';
-import { getEntradas, fmtFecha, TIPOS, fotoDeEntrada, minutosDeLectura } from '../../lib/blog';
+import { getEntradas, fmtFecha, TIPOS, fotoDeEntrada, minutosDeLectura, estaProgramada } from '../../lib/blog';
 import { rutaCabecera, rutaFoto } from '../../data/galeria-newsletter';
 import { htmlDeNovedad } from '../../lib/formato-novedades';
 import { formacionActiva } from '../../lib/cursos';
@@ -21,7 +21,8 @@ const tipo = TIPOS[post.data.tipo].label;
 const portada = rutaCabecera(fotoDeEntrada(post));
 const minutos = minutosDeLectura(post.body);
 // Más novedades: las dos más recientes publicadas, sin contar esta.
-const mas = todas.filter((e) => e.id !== post.id && e.data.publicado).slice(0, 2);
+const mas = todas.filter((e) => e.id !== post.id && e.data.publicado && !estaProgramada(e.data)).slice(0, 2);
+const programada = estaProgramada(post.data);
 ---
 
 <Base
@@ -29,7 +30,7 @@ const mas = todas.filter((e) => e.id !== post.id && e.data.publicado).slice(0, 2
   description={post.data.descripcion}
   path={`/blog/${post.id}`}
   article={{ fecha: post.data.fecha, autora: post.data.autora, seccion: TIPOS[post.data.tipo].plural }}
-  noindex={!post.data.publicado}
+  noindex={!post.data.publicado || programada}
 >
   <Nav />
   <main class="post" id="contenido">
@@ -37,6 +38,7 @@ const mas = todas.filter((e) => e.id !== post.id && e.data.publicado).slice(0, 2
       <header class="container post__head">
         <a class="post__back" href="/blog">← Novedades y notas</a>
         {!post.data.publicado && <p class="post__draft">Borrador · solo visible en desarrollo</p>}
+        {programada && <p class="post__draft">Programada · sale el {fmtFecha(post.data.fecha)} (solo visible en pruebas)</p>}
         <p class="post__meta">
           <span class="post__tipo">{tipo}</span>
           <time datetime={post.data.fecha.toISOString()}>{fmtFecha(post.data.fecha)}</time>

@@ -20,10 +20,20 @@ FOTOS = [
     ('espacio-1', 'espacio-1.jpg'),
     ('espacio-2', 'espacio-2.jpg'),
     ('espacio-3', 'espacio-3.jpg'),
+    # Ediciones de verano 2026-27 (imágenes que pasó Ceci con cada nota).
+    ('verano-1', 'novedades/verano-1.jpg'),
+    ('verano-2', 'novedades/verano-2.jpg'),
+    ('verano-3', 'novedades/verano-3.jpg'),
+    ('verano-4', 'novedades/verano-4.jpg'),
+    ('verano-5', 'novedades/verano-5.jpg'),
+    ('verano-6', 'novedades/verano-6.jpg', 0.3),  # vertical: el recorte mira el tercio de arriba
+    ('verano-7', 'novedades/verano-7.jpg'),
+    ('verano-8', 'novedades/verano-8.jpg'),
 ]
 
 
-def recortar(im, ancho, alto):
+def recortar(im, ancho, alto, foco=0.5):
+    """Recorta al centro. `foco` (0 arriba, 1 abajo) mueve el recorte en fotos verticales."""
     w, h = im.size
     r = ancho / alto
     if w / h > r:
@@ -31,7 +41,8 @@ def recortar(im, ancho, alto):
         im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
     else:
         nh = round(w / r)
-        im = im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
+        y = min(max(round(h * foco - nh / 2), 0), h - nh)
+        im = im.crop((0, y, w, y + nh))
     return im.resize((ancho, alto), Image.LANCZOS)
 
 
@@ -41,10 +52,11 @@ def guardar(im, ruta, calidad=78):
 
 
 os.makedirs(SALIDA, exist_ok=True)
-for id_, archivo in FOTOS:
+for id_, archivo, *resto in FOTOS:
+    foco = resto[0] if resto else 0.5
     im = Image.open(os.path.join(PUB, archivo)).convert('RGB')
-    guardar(recortar(im, 1200, 520), os.path.join(SALIDA, f'{id_}-ancha.jpg'))
-    guardar(recortar(im, 480, 360), os.path.join(SALIDA, f'{id_}.jpg'))
+    guardar(recortar(im, 1200, 520, foco), os.path.join(SALIDA, f'{id_}-ancha.jpg'))
+    guardar(recortar(im, 480, 360, foco), os.path.join(SALIDA, f'{id_}.jpg'))
 
 firma = Image.open(os.path.join(PUB, 'ceci.jpg')).convert('RGB')
 guardar(recortar(firma, 160, 160), os.path.join(PUB, 'email', 'ceci-firma.jpg'), 85)

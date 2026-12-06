@@ -24,6 +24,8 @@ export interface Entrada {
   publicado: boolean;
   /** Foto de portada: id de la galería (src/data/galeria-newsletter.ts); vacío = automática. */
   imagen?: string;
+  /** true = el día de su fecha sale sola por mail (ver /api/cron/newsletter). */
+  newsletter?: boolean;
   cuerpo: string;
 }
 
@@ -96,6 +98,7 @@ export function parsear(slug: string, texto: string): Entrada {
     tipo,
     publicado: datos.publicado !== 'false',
     imagen: datos.imagen || undefined,
+    newsletter: datos.newsletter === 'true' || undefined,
     cuerpo: (m ? m[2] : texto).replace(/^\s*\n/, '').replace(/\s+$/, ''),
   };
 }
@@ -111,6 +114,7 @@ export function serializar(e: Entrada): string {
     `tipo: ${e.tipo}`,
     `publicado: ${e.publicado}`,
     ...(e.imagen ? [`imagen: ${e.imagen}`] : []),
+    ...(e.newsletter ? ['newsletter: true'] : []),
     '---',
     '',
     e.cuerpo.replace(/\r\n/g, '\n').trim(),

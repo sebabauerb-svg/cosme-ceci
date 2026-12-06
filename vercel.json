@@ -6,6 +6,14 @@
       "schedule": "0 13 * * *"
     },
     {
+      "path": "/api/cron/publicar-programadas",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/newsletter",
+      "schedule": "0 13 * * *"
+    },
+    {
       "path": "/api/cron/research",
       "schedule": "0 11 * * 0"
     }

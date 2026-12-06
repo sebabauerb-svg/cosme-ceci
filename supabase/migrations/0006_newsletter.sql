@@ -28,8 +28,12 @@ create table if not exists newsletter_envios (
   total integer not null default 0,
   enviados integer not null default 0,
   created_at timestamptz not null default now(),
-  terminado_at timestamptz
+  terminado_at timestamptz,
+  fotos jsonb,                                -- { cabecera, porEntrada: { slug: foto } }
+  programado_slug text                        -- envío automático de una entrada programada
 );
+create unique index if not exists newsletter_envios_programado
+  on newsletter_envios (programado_slug) where programado_slug is not null;
 
 -- A quién ya le salió cada envío (para repartirlo en días sin duplicar).
 create table if not exists newsletter_entregas (
