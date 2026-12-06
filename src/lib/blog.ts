@@ -53,9 +53,12 @@ export const fmtFecha = (d: Date) =>
  */
 export function fotoDeEntrada(e: Entrada): FotoId {
   if (fotoValida(e.data.imagen)) return e.data.imagen;
+  // Solo entre las fotos del espacio: las de una edición puntual (verano-…) se
+  // eligen a mano, y sumarlas acá le cambiaría la portada a las entradas viejas.
+  const fijas = GALERIA.filter((f) => !f.id.startsWith('verano-'));
   let h = 0;
   for (const c of e.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return GALERIA[h % GALERIA.length].id;
+  return fijas[h % fijas.length].id;
 }
 
 /** Minutos de lectura aproximados (200 palabras por minuto). */
