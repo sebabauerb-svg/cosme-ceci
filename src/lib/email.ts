@@ -362,6 +362,52 @@ export async function notificarReprogramacion(
 }
 
 /**
+ * El paciente canceló su turno desde Mi cuenta (src/lib/cancelar.ts). A Ceci le
+ * llega SIEMPRE el aviso (con la seña, si había, para que coordine qué hacer);
+ * al paciente, la constancia. Nunca lanza error.
+ */
+export async function notificarCancelacion(d: Datos, opts: { confirmado: boolean }) {
+  try {
+    const cuando = d.fechaLabel ? `${d.fechaLabel}${d.hora ? ' · ' + d.hora + ' h' : ''}` : null;
+    const tareas: Promise<unknown>[] = [];
+    const ceci = process.env.CECI_NOTIF_EMAIL;
+    const conSena = d.sena != null && d.sena > 0;
+    if (!ceci) console.error('Cancelación sin aviso a Ceci: falta CECI_NOTIF_EMAIL');
+    else {
+      tareas.push(
+        enviar(
+          ceci,
+          `❌ ${d.nombre} canceló su turno${cuando ? ': ' + cuando : ''}`,
+          `<h2 style="font-family:Georgia,serif;color:#2a302b">Turno cancelado por el paciente</h2>
+           ${bloqueDetalle(d)}
+           <p style="font-family:system-ui;line-height:1.7;color:#2a302b">El horario quedó libre en la agenda.${
+             conSena
+               ? ` <strong>Tenía una seña de $${esc(d.sena)}</strong>: canceló con la anticipación pedida, así que coordiná con el paciente si se la devolvés o la deja para otro turno.`
+               : ''
+           }</p>`
+        ).then((ok) => { if (!ok) console.error('No salió el aviso a Ceci de la cancelación de', d.nombre); })
+      );
+    }
+    if (d.email) {
+      tareas.push(
+        enviar(
+          d.email,
+          cuando ? `Cancelaste tu turno del ${cuando}` : 'Cancelaste tu turno',
+          `<h2 style="font-family:Georgia,serif;color:#2a302b">Tu turno quedó cancelado</h2>
+           <p style="font-family:system-ui;color:#2a302b;line-height:1.6">${esc(d.nombre)}, registramos la cancelación de ${opts.confirmado ? 'tu turno' : 'tu reserva'}:</p>
+           ${bloqueDetalle(d)}
+           ${conSena ? '<p style="font-family:system-ui;line-height:1.7;color:#2a302b">Ceci te va a escribir por la seña que habías abonado.</p>' : ''}
+           <p style="font-family:system-ui;color:#55605a;line-height:1.6">Cuando quieras volver, reservá desde la web o escribinos por WhatsApp.</p>`
+        )
+      );
+    }
+    await Promise.allSettled(tareas);
+  } catch {
+    /* no bloquear por un error de email */
+  }
+}
+
+/**
  * Alerta urgente a Ceci: hay un pago acreditado que NO pudo confirmar el turno
  * (cupo ocupado por otra reserva, o monto distinto). Hay que reembolsar o
  * reacomodar a la clienta a mano. Nunca lanza error.
