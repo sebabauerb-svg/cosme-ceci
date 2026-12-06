@@ -298,6 +298,7 @@ const config = {
         if (c) chips.push(`<span class="pc-chip ${c[1]}">${esc(c[0])}</span>`);
         if (p.alertas) chips.push('<span class="pc-chip is-alerta">Alertas</span>');
         if (p.alumna) chips.push('<span class="pc-chip is-ok">Estudiante</span>');
+        if (p.aFavor > 0) chips.push(`<span class="pc-chip is-ok" title="Seña de un turno que canceló a tiempo: se usa en su próxima reserva">Seña a favor $${Math.round(p.aFavor).toLocaleString('es-UY')}</span>`);
         if (p.escribio) chips.push('<span class="pc-chip is-nueva">Te escribió</span>');
         // Una alumna que nunca vino a consulta no necesita el consentimiento clínico.
         if (!p.consentimiento && !(p.alumna && !p.consultas)) chips.push('<span class="pc-chip is-warn">Sin consentimiento</span>');

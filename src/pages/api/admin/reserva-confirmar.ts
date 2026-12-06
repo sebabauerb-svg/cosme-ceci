@@ -107,17 +107,21 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const upd = (await sql`
       update reservas
          set estado = 'confirmada', expira_at = null,
-             monto_cobrado = ${montoCobrado}, pagado = ${pagado},
+             monto_cobrado = case when forma_pago = 'credito' then sena_pagada else ${montoCobrado}::numeric end,
+             pagado = case when forma_pago = 'credito' then true else ${pagado}::boolean end,
              -- Si Ceci marcó que ya pagó, eso es la seña (por transferencia,
              -- que es el único camino sin MercadoPago que llega acá).
              -- Sin monto anotado, vale la seña que se pidió al reservar (puede
              -- ser la propia del tratamiento), o la general.
-             sena_pagada = case when coalesce(${pagado}::boolean, false) then coalesce(${montoCobrado}::numeric, precio_uyu, ${SENA_UYU}) else null end,
-             forma_pago = ${pagado ? 'transferencia' : null}
+             -- Con seña a favor (forma_pago 'credito', src/lib/creditos.ts) la
+             -- seña ya está cubierta: no se toca.
+             sena_pagada = case when forma_pago = 'credito' then sena_pagada
+                                when coalesce(${pagado}::boolean, false) then coalesce(${montoCobrado}::numeric, precio_uyu, ${SENA_UYU}) else null end,
+             forma_pago = case when forma_pago = 'credito' then 'credito' else ${pagado ? 'transferencia' : null} end
        where id = ${id} and estado = 'a_confirmar'
        returning modalidad, sede_id, fecha::text as fecha, to_char(hora,'HH24:MI') as hora,
                  nombre, telefono, email, duracion_min, token_gestion, sena_pagada,
-                 producto, producto_nombre
+                 producto, producto_nombre, forma_pago
     `) as any[];
     if (!upd.length)
       return json({ ok: false, error: 'Esa reserva ya no está a confirmar (quizá venció o ya se resolvió).' }, 409);
@@ -149,7 +153,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         email: d.email,
         // Solo hablamos de seña abonada si Ceci marcó que ya pagó: puede
         // confirmar un turno sin haber visto el pago todavía.
-        sena: pagado && d.sena_pagada != null ? Number(d.sena_pagada) : null,
+        // Con seña a favor, la seña ya está cubierta aunque Ceci no tilde "ya pagó".
+        sena: (pagado || d.forma_pago === 'credito') && d.sena_pagada != null ? Number(d.sena_pagada) : null,
         // Sesión o tratamiento completo por transferencia: no es una seña.
         pagoTotal: !!pagado && (esProductoSesion(d.producto) || esProductoPaquete(d.producto)),
         paquete: esPaq

@@ -24,6 +24,9 @@ import {
   type Producto,
 } from '../../lib/compras';
 import { leerPrecios, senaDeReserva } from '../../lib/precios-vigentes';
+import { pacienteActual, perfilActivo } from '../../lib/cuenta';
+import { creditosDisponibles, ensureCreditos, usarCredito } from '../../lib/creditos';
+import { ensurePerfil } from '../../lib/db';
 
 export const prerender = false;
 
@@ -87,7 +90,7 @@ function rateLimitOk(ip: string): boolean {
 }
 
 // POST /api/reservar  → crea la reserva (pendiente_pago) y BLOQUEA el cupo.
-export const POST: APIRoute = async ({ request, clientAddress }) => {
+export const POST: APIRoute = async ({ request, clientAddress, cookies }) => {
   let ip = 'desconocida';
   try {
     ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || clientAddress || 'desconocida';
@@ -241,8 +244,10 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
 
   // Camino de reserva: 'pagar' (MercadoPago, hold 30 min) o 'coordinar' (sin pago,
   // queda 'a_confirmar' con hold de 2 h para que Ceci la valide desde el panel).
-  const via = body?.via === 'coordinar' ? 'coordinar' : 'pagar';
-  const estadoInicial = via === 'coordinar' ? 'a_confirmar' : 'pendiente_pago';
+  // 'credito': usa la seña a favor de un turno cancelado a tiempo (src/lib/creditos.ts).
+  // Queda 'a_confirmar' SIN vencimiento y con la seña ya anotada: Ceci lo confirma.
+  const via = body?.via === 'coordinar' ? 'coordinar' : body?.via === 'credito' ? 'credito' : 'pagar';
+  const estadoInicial = via === 'pagar' ? 'pendiente_pago' : 'a_confirmar';
   // Una compra no ocupa cupo: le damos más margen (3 días para transferir, 1 día
   // para terminar el pago) así no desaparece del panel antes de que Ceci la vea.
   const holdMin = compra && esMembresia ? (via === 'coordinar' ? 72 * 60 : 24 * 60) : via === 'coordinar' ? 120 : 30;
@@ -255,6 +260,22 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     await ensureDuracionMin(sql);
     await ensureConfirmacion(sql);
     if (compra) await ensureCompras(sql);
+
+    // Seña a favor: solo con la sesión de Mi cuenta abierta, en un turno con seña
+    // y si la seña a favor alcanza. El monto lo decide el servidor, como siempre.
+    let usoCredito: { id: string; monto: number; pacienteId: string } | null = null;
+    if (via === 'credito') {
+      if (!perfilActivo() || compra || esMembresia || modo !== 'sena' || extras.length || !(precioNum && precioNum > 0))
+        return json({ ok: false, error: 'La seña a favor no se puede usar en este turno. Elegí otra forma de pago.' }, 400);
+      await ensurePerfil(sql);
+      await ensureCreditos(sql);
+      await ensureGestion(sql);
+      const p = await pacienteActual(sql, cookies);
+      if (!p) return json({ ok: false, error: 'Tu sesión de Mi cuenta venció. Entrá de nuevo para usar tu seña a favor.' }, 400);
+      const c = (await creditosDisponibles(sql, p.id)).filter((x) => x.monto >= (precioNum as number)).sort((a, b) => a.monto - b.monto)[0];
+      if (!c) return json({ ok: false, error: 'No tenés una seña a favor que alcance para este turno. Elegí otra forma de pago.' }, 400);
+      usoCredito = { id: c.id, monto: c.monto, pacienteId: p.id };
+    }
 
     // Liberar cupos de reservas vencidas (auto-expiración, sin cron): tanto las de
     // pago (30 min) como las 'a confirmar' sin validar (2 h).
@@ -321,10 +342,21 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
           (modalidad, sede_id, fecha, hora, nombre, telefono, email, precio_uyu, estado, expira_at, duracion_min)
         values
           (${modalidad}, ${sedeId}, ${esMembresia ? null : fecha}, ${esMembresia ? null : hora},
-           ${nombreT}, ${telT}, ${emailT || null}, ${precioNum}, ${estadoInicial}, ${expira}, ${duracionMin})
+           ${nombreT}, ${telT}, ${emailT || null}, ${precioNum}, ${estadoInicial}, ${usoCredito ? null : expira}, ${duracionMin})
         returning id
       `;
       const reservaId = String(ins[0].id);
+
+      if (usoCredito) {
+        // La seña queda cubierta y la reserva, a nombre de su ficha.
+        await sql`
+          update reservas
+             set sena_pagada = ${precioNum}, pagado = true, forma_pago = 'credito', paciente_id = ${usoCredito.pacienteId},
+                 notas = ${`Usa su seña a favor ($${usoCredito.monto}) de un turno que canceló a tiempo.`}
+           where id = ${reservaId}
+        `;
+        await usarCredito(sql, usoCredito.id, reservaId);
+      }
 
       // Sesiones 2..N del tratamiento completo: mismas condiciones que la 1
       // (estado, vencimiento), sin monto propio, atadas a ella por reserva_grupo.
@@ -491,7 +523,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         telefono: telT,
         email: emailT || null,
         pagoOnline: !!initPoint,
-        via,
+        via: via === 'credito' ? 'credito' : via,
         // La sesión completa no es una seña: el mail no habla de saldo.
         sena: compra ? null : precioNum,
         paquete:

@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getSql, ensureFranjas, ensureConfirmacion, ensureGestion } from '../../lib/db';
+import { getSql, ensureFranjas, ensureConfirmacion, ensureGestion, ensureCompras } from '../../lib/db';
 import { labelFecha, turnosLibres } from '../../lib/agenda';
 import {
   moverReserva,
@@ -12,6 +12,7 @@ import {
 } from '../../lib/reprogramar';
 import { notificarReprogramacion } from '../../lib/email';
 import { enviarWhatsApp } from '../../lib/whatsapp';
+import { cancelarPorPaciente, motivoTexto, puedeCancelar } from '../../lib/cancelar';
 
 export const prerender = false;
 
@@ -100,7 +101,20 @@ export const GET: APIRoute = async ({ url, request, clientAddress }) => {
 
     const p = puedeCambiar(r);
     const slots = p.ok ? await turnosLibres(sql, r.sede_key) : [];
-    return json({ ok: true, turno: vista(r), puedeCambiar: p.ok, motivo: p.motivo ?? null, slots });
+    // ¿Lo puede cancelar desde acá? (misma regla que Mi cuenta: src/lib/cancelar.ts)
+    await ensureCompras(sql);
+    const extra = (await sql`
+      select r.producto, (r.reserva_grupo is not null or exists (select 1 from reservas g where g.reserva_grupo = r.id)) as en_grupo,
+             r.sena_pagada
+        from reservas r where r.id = ${r.id}
+    `) as any[];
+    const c = puedeCancelar({ estado: r.estado, fecha: r.fecha, hora: r.hora, sede: r.sede || null, ...extra[0] });
+    return json({
+      ok: true, turno: vista(r), puedeCambiar: p.ok, motivo: p.motivo ?? null, slots,
+      puedeCancelar: c.ok,
+      motivoCancelar: !c.ok && c.motivo !== 'pasado' && c.motivo !== 'estado' ? motivoTexto(c.motivo, r.sede || null) : null,
+      sena: r.estado === 'confirmada' && extra[0]?.sena_pagada != null ? Number(extra[0].sena_pagada) : null,
+    });
   } catch (e) {
     console.error('GET /api/mi-turno:', e instanceof Error ? e.message : e);
     return json({ ok: false, error: 'No pudimos cargar tu turno.' }, 500);
@@ -123,6 +137,14 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     await ensureFranjas(sql);
     await ensureConfirmacion(sql);
     await ensureGestion(sql);
+    // Cancelar desde el link del mail (misma regla y mismos avisos que Mi cuenta).
+    if (body?.accion === 'cancelar') {
+      await ensureCompras(sql);
+      const c = await cancelarPorPaciente(sql, { token: body.c });
+      if (!c.ok) return json({ ok: false, error: c.error }, c.status);
+      return json({ ok: true, cancelado: true, credito: c.credito, prueba: c.prueba });
+    }
+
     const r = await buscar(sql, body.c);
     if (!r) return json({ ok: false, error: 'No encontramos ese turno.' }, 404);
 

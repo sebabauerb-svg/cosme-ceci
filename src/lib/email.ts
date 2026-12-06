@@ -46,8 +46,9 @@ type Datos = {
   email?: string | null;
   /** true si la clienta fue redirigida al checkout de MercadoPago */
   pagoOnline?: boolean;
-  /** camino de reserva: 'coordinar' = sin pago, queda a confirmar por Ceci */
-  via?: 'pagar' | 'coordinar';
+  /** camino de reserva: 'coordinar' = sin pago, queda a confirmar por Ceci;
+   *  'credito' = usó su seña a favor (src/lib/creditos.ts), también a confirmar. */
+  via?: 'pagar' | 'coordinar' | 'credito';
   /** seña que reserva el turno (lo único que se cobra por la web) */
   sena?: number | null;
   /** true = pagó la sesión COMPLETA por la web (no una seña): no queda saldo */
@@ -229,7 +230,10 @@ export async function notificarReserva(d: Datos) {
     const detalle = bloqueDetalle(d);
     const tareas: Promise<unknown>[] = [];
     const coordinar = d.via === 'coordinar';
-    const notaCeci = coordinar
+    const conCredito = d.via === 'credito';
+    const notaCeci = conCredito
+      ? `El paciente usó su <strong>seña a favor</strong>${d.sena != null ? ` ($${esc(d.sena)})` : ''} de un turno que canceló a tiempo: no tiene que transferir nada. Confirmalo desde el panel (/admin → Hoy → “Para confirmar”): ya figura como pagado.`
+      : coordinar
       ? `El paciente reservó para ${d.paquete ? `pagar el tratamiento completo (${esc(d.paquete.nombre)}) por transferencia${d.paquete.monto != null ? ` ($${esc(d.paquete.monto)})` : ''}` : `señar por transferencia${d.sena != null ? ` ($${esc(d.sena)})` : ''}`} y el cupo quedó retenido 2 horas. Cuando veas el pago, confirmala (o rechazala) desde el panel: /admin → “Reservas a confirmar”.`
       : d.pagoOnline
         ? 'El paciente está pagando por MercadoPago. Si el pago se acredita te llega otro aviso; no hace falta coordinar nada.'
@@ -238,7 +242,9 @@ export async function notificarReserva(d: Datos) {
     const queTransferir = d.paquete
       ? `${d.paquete.monto != null ? `$${esc(d.paquete.monto)}` : 'el valor'} del tratamiento completo`
       : `${montoSena} de seña`;
-    const notaClienta = coordinar
+    const notaClienta = conCredito
+      ? 'Usaste tu seña a favor: no tenés que transferir nada. Ceci confirma tu turno y te llega la confirmación con el día y la hora. El saldo lo abonás en la consulta.'
+      : coordinar
       ? `Tu turno queda reservado. Para confirmarlo, transferí ${queTransferir} y avisale a Ceci por WhatsApp: cuando vea el pago te llega la confirmación con el día y la hora.${d.paquete ? ' Este turno es tu primera sesión; las siguientes las coordinamos con vos por WhatsApp.' : ''}`
       : d.pagoOnline
         ? 'Cuando se acredite el pago te llega la confirmación por este medio. Si no llegaste a pagar, escribinos por WhatsApp.'
@@ -247,10 +253,12 @@ export async function notificarReserva(d: Datos) {
       tareas.push(
         enviar(
           ceci,
-          coordinar
+          conCredito
+            ? `⏳ Reserva con seña a favor: ${d.nombre} (${d.modalidad})`
+            : coordinar
             ? `⏳ Reserva a confirmar: ${d.nombre} (${d.modalidad})`
             : `Nueva reserva: ${d.nombre} (${d.modalidad})`,
-          `<h2 style="font-family:Georgia,serif;color:#2a302b">${coordinar ? 'Reserva a confirmar' : 'Nueva reserva'}</h2>${detalle}<p style="color:#55605a">${notaCeci}</p>`
+          `<h2 style="font-family:Georgia,serif;color:#2a302b">${coordinar || conCredito ? 'Reserva a confirmar' : 'Nueva reserva'}</h2>${detalle}<p style="color:#55605a">${notaCeci}</p>`
         )
       );
     }
@@ -258,10 +266,10 @@ export async function notificarReserva(d: Datos) {
       tareas.push(
         enviar(
           d.email,
-          coordinar
+          coordinar || conCredito
             ? 'Tu reserva quedó pre-reservada — Cecilia Gutiérrez · Cosmetología Médica'
             : 'Tu reserva con Cecilia Gutiérrez · Cosmetología Médica',
-          `<h2 style="font-family:Georgia,serif;color:#2a302b">${coordinar ? '¡Reserva recibida! (a confirmar)' : '¡Reserva recibida!'}</h2>
+          `<h2 style="font-family:Georgia,serif;color:#2a302b">${coordinar || conCredito ? '¡Reserva recibida! (a confirmar)' : '¡Reserva recibida!'}</h2>
            <p style="font-family:system-ui;color:#2a302b">${esc(d.nombre)}, registramos tu reserva:</p>
            ${detalle}
            ${coordinar ? bloqueTransferencia(d) : ''}
@@ -366,7 +374,7 @@ export async function notificarReprogramacion(
  * llega SIEMPRE el aviso (con la seña, si había, para que coordine qué hacer);
  * al paciente, la constancia. Nunca lanza error.
  */
-export async function notificarCancelacion(d: Datos, opts: { confirmado: boolean }) {
+export async function notificarCancelacion(d: Datos, opts: { confirmado: boolean; aFavor?: boolean }) {
   try {
     const cuando = d.fechaLabel ? `${d.fechaLabel}${d.hora ? ' · ' + d.hora + ' h' : ''}` : null;
     const tareas: Promise<unknown>[] = [];
@@ -382,7 +390,9 @@ export async function notificarCancelacion(d: Datos, opts: { confirmado: boolean
            ${bloqueDetalle(d)}
            <p style="font-family:system-ui;line-height:1.7;color:#2a302b">El horario quedó libre en la agenda.${
              conSena
-               ? ` <strong>Tenía una seña de $${esc(d.sena)}</strong>: canceló con la anticipación pedida, así que coordiná con el paciente si se la devolvés o la deja para otro turno.`
+               ? opts.aFavor
+                 ? ` <strong>Tenía una seña de $${esc(d.sena)}</strong>: como canceló con la anticipación pedida, quedó a favor para su próximo turno (figura en su ficha y se usa sola cuando reserve desde su cuenta).`
+                 : ` <strong>Tenía una seña de $${esc(d.sena)}</strong> y no tiene ficha: guardásela para su próximo turno.`
                : ''
            }</p>`
         ).then((ok) => { if (!ok) console.error('No salió el aviso a Ceci de la cancelación de', d.nombre); })
@@ -396,7 +406,7 @@ export async function notificarCancelacion(d: Datos, opts: { confirmado: boolean
           `<h2 style="font-family:Georgia,serif;color:#2a302b">Tu turno quedó cancelado</h2>
            <p style="font-family:system-ui;color:#2a302b;line-height:1.6">${esc(d.nombre)}, registramos la cancelación de ${opts.confirmado ? 'tu turno' : 'tu reserva'}:</p>
            ${bloqueDetalle(d)}
-           ${conSena ? '<p style="font-family:system-ui;line-height:1.7;color:#2a302b">Ceci te va a escribir por la seña que habías abonado.</p>' : ''}
+           ${conSena ? `<p style="font-family:system-ui;line-height:1.7;color:#2a302b"><strong>Tu seña de $${esc(d.sena)} queda a favor para tu próximo turno.</strong> Cuando reserves desde la web con tu cuenta abierta, la usás en el último paso y no pagás otra.</p>` : ''}
            <p style="font-family:system-ui;color:#55605a;line-height:1.6">Cuando quieras volver, reservá desde la web o escribinos por WhatsApp.</p>`
         )
       );

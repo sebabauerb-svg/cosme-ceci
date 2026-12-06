@@ -90,6 +90,19 @@ export const GET: APIRoute = async ({ url, cookies }) => {
       } catch {
         /* sin Formación todavía */
       }
+      // Seña a favor disponible (src/lib/creditos.ts). La tabla puede no existir todavía.
+      const aFavor = new Map<string, number>();
+      try {
+        const c = (await sql`
+          select c.paciente_id, sum(c.monto)::float as monto
+            from creditos_sena c left join reservas u on u.id = c.reserva_uso
+           where c.reserva_uso is null or u.id is null or u.estado::text in ('cancelada', 'expirada')
+           group by c.paciente_id
+        `) as any[];
+        for (const x of c) aFavor.set(String(x.paciente_id), Number(x.monto));
+      } catch {
+        /* sin señas a favor todavía */
+      }
       // Portal: le escribió o mandó un check-in que Ceci no vio. Las tablas
       // pueden no tener las columnas del portal todavía.
       let escribieron = new Set<string>();
@@ -111,6 +124,7 @@ export const GET: APIRoute = async ({ url, cookies }) => {
           consentimiento: porId.get(p.id)?.consentimiento ?? false,
           alertas: porId.get(p.id)?.alertas ?? false,
           alumna: alumnas.has(String(p.id)),
+          aFavor: aFavor.get(String(p.id)) ?? 0,
           escribio: escribieron.has(String(p.id)),
           plan: porId.get(p.id)?.plan
             ? { tratamiento: porId.get(p.id).plan, hechas: porId.get(p.id).plan_hechas, de: porId.get(p.id).plan_de }
