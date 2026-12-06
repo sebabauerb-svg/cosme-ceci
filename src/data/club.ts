@@ -9,7 +9,7 @@
  *   siente la piel, productos actuales, nuevas recomendaciones) que Ceci recuerda
  *   completar y revisa en una consulta online. En DÓLARES a propósito: U$S 200/año.
  * - Pago de ambos: por transferencia, el precio publicado; con Mercado Pago, +10% y
- *   hasta 3 cuotas (src/data/pago.ts → formasDePago).
+ *   hasta 6 cuotas (src/data/pago.ts → formasDePago).
  * - `modalidadId` es la modalidad de /reservar (src/data/modalidades.ts): no cambiarla,
  *   se guarda en la base.
  */

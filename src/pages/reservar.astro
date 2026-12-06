@@ -305,7 +305,7 @@ const senaLabel = fmt(SENA_UYU);
             tratamientos con valor por sesión (el JS la muestra si aplica). */}
         <div class="pay-sep" id="pay-sep-total" hidden><span>o</span></div>
         <button class="btn btn--ghost pay" id="pagar-total" hidden>Pagar la sesión completa con Mercado Pago</button>
-        <p class="step__hint center tic" id="hint-total" hidden>Precio de la sesión + 10%, con opción de pagar hasta en 3 cuotas. No te queda saldo para ese día</p>
+        <p class="step__hint center tic" id="hint-total" hidden>Precio de la sesión + 10%, con opción de pagar hasta en 6 cuotas. No te queda saldo para ese día</p>
         <div class="step__nav center">
           <button class="btn btn--ghost" data-back>← Volver</button>
         </div>
@@ -832,7 +832,7 @@ const senaLabel = fmt(SENA_UYU);
       if (m.compra.nota) filas.push(`<p class="resumen__nota">${m.compra.nota}</p>`);
       filas.push(`<div class="resumen__row resumen__row--total"><span>Por transferencia</span><strong>${m.compra.transf}</strong></div>`);
       filas.push(`<div class="resumen__row"><span>Con Mercado Pago (+10%)</span><strong>${m.compra.mp}</strong></div>`);
-      filas.push(`<p class="resumen__nota">Con Mercado Pago se suma un 10% al precio publicado y podés pagar hasta en 3 cuotas.${
+      filas.push(`<p class="resumen__nota">Con Mercado Pago se suma un 10% al precio publicado y podés pagar hasta en 6 cuotas.${
         m.compra.enPesosMp ? ' Mercado Pago te lo cobra en pesos, al tipo de cambio que aplique al pagar.' : ''
       }</p>`);
     } else if (paqueteElegido(m)) {
@@ -845,12 +845,12 @@ const senaLabel = fmt(SENA_UYU);
       const faltan = Math.max(0, (pq.sesiones || 0) - state.sesiones.length);
       filas.push(`<p class="resumen__nota">Pagás el tratamiento completo y quedan agendadas ${state.sesiones.length === 1 ? 'tu sesión' : `tus ${state.sesiones.length} sesiones`}. Cada una la podés cambiar vos desde el link que te llega por mail.${
         faltan ? ` ${faltan === 1 ? 'La sesión que falta la coordinamos' : `Las ${faltan} que faltan las coordinamos`} con vos por WhatsApp.` : ''
-      } Con Mercado Pago podés pagar hasta en 3 cuotas.</p>`);
+      } Con Mercado Pago podés pagar hasta en 6 cuotas.</p>`);
     } else if (m.soloTotal && m.total) {
       // Tratamiento de varias sesiones: se paga la sesión completa, sin seña.
       filas.push(`<div class="resumen__row resumen__row--total"><span>Sesión por transferencia</span><strong>${m.total.transf}</strong></div>`);
       filas.push(`<div class="resumen__row"><span>Con Mercado Pago (+10%)</span><strong>${m.total.label}</strong></div>`);
-      filas.push(`<p class="resumen__nota">Este tratamiento se hace en varias sesiones: para reservar se paga la sesión completa. Con Mercado Pago podés pagar hasta en 3 cuotas.${
+      filas.push(`<p class="resumen__nota">Este tratamiento se hace en varias sesiones: para reservar se paga la sesión completa. Con Mercado Pago podés pagar hasta en 6 cuotas.${
         m.paquete ? ` Lo ideal es el tratamiento completo: <a href="/reservar?paquete=${encodeURIComponent(m.paquete.id)}">${m.paquete.nombre} (${m.paquete.transf})</a>.` : ''
       }</p>`);
     } else if (m.sena != null) {
@@ -882,7 +882,7 @@ const senaLabel = fmt(SENA_UYU);
       mpHint.textContent = m.compra ? 'Queda confirmada al instante' : 'Tu turno queda confirmado al instante';
     }
     if (sep) sep.hidden = esMemb;
-    // Sesión completa (hasta 3 cuotas): solo tratamientos con total conocido.
+    // Sesión completa (hasta 6 cuotas): solo tratamientos con total conocido.
     const conTotal = !!m.total && !m.compra && !m.soloTotal && m.modo !== 'total';
     ['#pay-sep-total', '#pagar-total', '#hint-total'].forEach((s) => { const el = $(s); if (el) el.hidden = !conTotal; });
     const totBtn = $('#pagar-total');
@@ -1033,7 +1033,7 @@ const senaLabel = fmt(SENA_UYU);
   }
 
   // Camino PAGAR: al confirmar, vamos directo al checkout de MercadoPago.
-  // cobro 'total' = la sesión completa en hasta 3 cuotas, en vez de la seña.
+  // cobro 'total' = la sesión completa en hasta 6 cuotas, en vez de la seña.
   $('#confirmar').addEventListener('click', () => pagarConMp($('#confirmar'), null));
   $('#pagar-total').addEventListener('click', () => pagarConMp($('#pagar-total'), 'total'));
   async function pagarConMp(boton, cobro) {

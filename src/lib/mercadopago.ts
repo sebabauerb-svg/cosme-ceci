@@ -103,7 +103,7 @@ export async function crearPreferencia(opts: {
   expiraIso?: string | null;
   /** Moneda del cobro. Por defecto pesos (la seña). El Club Premium va en 'USD'. */
   moneda?: 'UYU' | 'USD';
-  /** Tope de cuotas que ofrece el checkout (Club y paquetes: 3). Sin esto, lo que permita la cuenta. */
+  /** Tope de cuotas que ofrece el checkout (Club y paquetes: MAX_CUOTAS = 6). Sin esto, lo que permita la cuenta. */
   maxCuotas?: number | null;
   /** Página a la que vuelve la clienta tras pagar (por defecto /reservar). */
   volverA?: string;

@@ -2,14 +2,14 @@
  * COMPRAS ONLINE — Club (Regular y Premium) y paquetes de tratamientos
  * ====================================================================
  * Pedido de Sebas (nov-2026): que la web cobre sola el Club y los paquetes, en un
- * pago o en hasta 3 cuotas con Mercado Pago, o por transferencia (Ceci la
+ * pago o en hasta 6 cuotas con Mercado Pago, o por transferencia (Ceci la
  * confirma a mano desde /admin, como la seña).
  *
  * REGLA DE PRECIO (Sebas, nov-2026: "precio de lista y +10 MP"):
  *  - Transferencia: el precio publicado (de lista).
  *  - Mercado Pago: precio publicado + 10%, que cubre la comisión y la
  *    financiación de las cuotas (Ceci absorbe ~7,5%; la paciente no paga
- *    interés aparte). Los textos dicen "hasta en 3 cuotas", sin hablar de interés.
+ *    interés aparte). Los textos dicen "hasta en 6 cuotas", sin hablar de interés.
  *  - La seña de los turnos NO lleva recargo (a confirmar con Sebas).
  *
  * Todo esto arranca APAGADO: sin PAGO_MEMBRESIAS_ACTIVO la web se comporta como
@@ -53,7 +53,7 @@ export type Producto = {
 export const PAQUETE_ID = 'paquete';
 
 /** Máximo de cuotas que ofrece el checkout (la cuenta de MP permite más; acá se topea). */
-export const MAX_CUOTAS = 3;
+export const MAX_CUOTAS = 6;
 
 /** Recargo por pagar con Mercado Pago sobre el precio publicado (src/data/pago.ts → formasDePago). */
 export const RECARGO_MERCADOPAGO = 0.1;
@@ -116,7 +116,7 @@ export function productosPaquete(precios: Precios): Producto[] {
 }
 
 /**
- * Sesión de un tratamiento pagada COMPLETA por Mercado Pago (hasta 3 cuotas),
+ * Sesión de un tratamiento pagada COMPLETA por Mercado Pago (hasta 6 cuotas),
  * en vez de la seña. Solo tratamientos con valor "por sesión": los que se cobran
  * por zona no tienen un total que la web pueda saber, así que quedan con seña.
  */
@@ -182,7 +182,7 @@ export function diasEntre(a: string, b: string): number {
  * Cómo se reserva un tratamiento con el cobro online prendido (Sebas, 4-dic):
  *  - 'total': tratamiento de VARIAS sesiones (tiene paquete y valor por sesión).
  *    Se paga el tratamiento completo (transferencia: precio de lista; Mercado
- *    Pago: +10%, hasta 3 cuotas) y se reserva la primera sesión con día y hora.
+ *    Pago: +10%, hasta 6 cuotas) y se reserva la primera sesión con día y hora.
  *    El pago crea el plan con todas las sesiones; las siguientes las coordina Ceci.
  *  - 'sesion': se paga la sesión completa (antes era la regla de los de varias).
  *  - 'sena': seña, como siempre. Los de una sola sesión, sin valor por sesión o
