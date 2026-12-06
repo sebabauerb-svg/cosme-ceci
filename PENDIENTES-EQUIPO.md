@@ -20,7 +20,7 @@
 | 3.1 Testimonios reales | 🟡 Pendiente — hoy hay placeholders mejorados (ver abajo) |
 | 3.2 WhatsApp + email | ✅ Confirmados y cargados en el código |
 | 3.3 Foto de Ceci | ✅ Ya está en la página |
-| 4 Assets (og-image, apple-touch-icon) | ⬜ Pendiente |
+| 4 Assets (og-image, apple-touch-icon) | 🟡 Generados (dic-2026) con el ícono y la paleta de la marca; reemplazar los archivos de `public/` si Ceci prefiere otra imagen |
 
 **Pendientes activos que necesitan cierre:**
 - **2.3 / 2.4 / 2.6 — Resend:** terminar la API key, verificar el dominio (los registros DNS deben

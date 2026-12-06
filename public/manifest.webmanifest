@@ -1,0 +1,15 @@
+{
+  "name": "Cecilia Gutiérrez · Cosmetología Médica",
+  "short_name": "Ceci Gutiérrez",
+  "description": "Tus turnos, tu rutina y el seguimiento de tu piel con Cecilia Gutiérrez.",
+  "lang": "es-UY",
+  "start_url": "/mi-cuenta",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf6f0",
+  "theme_color": "#faf6f0",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
