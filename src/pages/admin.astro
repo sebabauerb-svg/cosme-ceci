@@ -563,17 +563,12 @@ if (authed) {
 
           <section class="card" data-tab="newsletter">
             <h2>Newsletter</h2>
-            <p class="muted">Mandá por email las novedades que ya están en la web a quienes pidieron recibirlas. Les llega a todas las personas suscriptas que no se dieron de baja.</p>
+            <p class="muted">Escribí un mail para quienes pidieron recibirlo y, si querés, sumale novedades que ya están en la web. Les llega a todas las personas suscriptas que no se dieron de baja.</p>
             <div id="nl-resumen" class="nl-resumen"><p class="ag-vacia">Cargando…</p></div>
 
             <form id="nl-form" class="nl-form" hidden>
               <fieldset class="nl-paso">
-                <legend>1. Elegí de 1 a 3 novedades</legend>
-                <div id="nl-entradas" class="nl-entradas"></div>
-                <div id="nl-fotos" class="nl-fotos" hidden></div>
-              </fieldset>
-              <fieldset class="nl-paso">
-                <legend>2. Escribí el mail</legend>
+                <legend>1. Escribí el mail</legend>
                 <div class="nl-foto-campo">
                   <span class="nv-campo">Foto de arriba</span>
                   <div id="nl-cabecera" class="nl-galeria" role="radiogroup" aria-label="Foto de arriba"></div>
@@ -581,14 +576,23 @@ if (authed) {
                 <label class="nv-campo">Asunto
                   <input type="text" name="asunto" maxlength="120" required />
                 </label>
-                <label class="nv-campo" for="nl-intro">Unas líneas tuyas <span class="nv-ayuda">(opcional; van arriba de las novedades)</span></label>
+                <label class="nv-campo" for="nl-intro">Tu texto</label>
                 <div class="nl-formato" role="toolbar" aria-label="Formato del texto">
                   <button type="button" class="nl-formato__btn" data-marca="**" title="Negrita"><strong>N</strong> Negrita</button>
                   <button type="button" class="nl-formato__btn" data-marca="*" title="Cursiva"><em>C</em> Cursiva</button>
-                  <span class="nv-ayuda">Marcá una parte del texto y tocá el botón. En el mail se ve con formato.</span>
+                  <span class="nv-ayuda">Marcá una parte del texto y tocá el botón. Los asteriscos son la marca: abajo ves cómo queda.</span>
                 </div>
-                <textarea id="nl-intro" name="intro" rows="4" maxlength="2000"></textarea>
+                <textarea id="nl-intro" name="intro" rows="8" maxlength="8000"></textarea>
+                <div id="nl-asi" class="nl-asi" hidden>
+                  <span class="nv-campo">Así se ve en el mail</span>
+                  <div id="nl-asi-txt" class="nl-asi__txt"></div>
+                </div>
                 <p class="nv-aviso">Sin prometer curas ni resultados garantizados, sin cifras sin fuente, sin precios de tratamientos.</p>
+              </fieldset>
+              <fieldset class="nl-paso">
+                <legend>2. Sumá novedades del blog <span class="nv-ayuda">(opcional, hasta 3)</span></legend>
+                <div id="nl-entradas" class="nl-entradas"></div>
+                <div id="nl-fotos" class="nl-fotos" hidden></div>
               </fieldset>
               <fieldset class="nl-paso">
                 <legend>3. Revisalo y mandalo</legend>
@@ -2947,13 +2951,15 @@ if (authed) {
       const d = datos;
       const n = elegidas.length;
       const sinAsunto = !campo('asunto').value.trim();
-      const listo = n >= 1 && n <= 3 && !sinAsunto;
+      const sinTexto = !campo('intro').value.trim();
+      // Alcanza con el texto de Ceci; las novedades son opcionales.
+      const listo = n <= 3 && !sinAsunto && (n >= 1 || !sinTexto);
       btnEnviar.disabled = !listo || !d?.resend || !d.confirmados || !d.cupoHoy;
       btnProbar.disabled = !listo || !d?.resend;
       btnVer.disabled = !listo;
       // Los botones bloqueados dicen por qué (antes parecía que no hacían nada).
-      const falta = !n ? 'Para ver, probar o enviar el mail, primero marcá al menos una novedad en el paso 1.'
-        : sinAsunto ? 'Falta el asunto (paso 2).'
+      const falta = sinAsunto ? 'Falta el asunto (paso 1).'
+        : !n && sinTexto ? 'Escribí tu texto en el paso 1 (o sumá alguna novedad en el paso 2).'
         : !d?.resend ? 'Los mails todavía no están conectados.'
         : !d.confirmados ? 'Todavía no hay nadie suscripto para enviar.'
         : !d.cupoHoy ? 'Hoy ya se usó el cupo de mails del newsletter. Mañana se puede enviar.'
@@ -2986,6 +2992,20 @@ if (authed) {
       actualizarBotones();
     });
     campo('asunto').addEventListener('input', () => { asuntoTocado = !!campo('asunto').value; actualizarBotones(); });
+
+    // Vista en vivo del texto: el cuadro de texto muestra las marcas (**, *) y acá se ve el formato.
+    const asiEl = document.getElementById('nl-asi')!;
+    const asiTxt = document.getElementById('nl-asi-txt')!;
+    function pintarAsi() {
+      const t = campo('intro').value.trim();
+      asiEl.hidden = !t;
+      asiTxt.innerHTML = t.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
+        .map((p) => `<p>${esc(p)
+          .replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, '<strong>$1</strong>')
+          .replace(/\*(?=\S)([^*\n]+?)\*/g, '<em>$1</em>')
+          .replace(/\n/g, '<br>')}</p>`).join('');
+    }
+    campo('intro').addEventListener('input', () => { pintarAsi(); actualizarBotones(); vista.hidden = true; });
 
     btnVer.addEventListener('click', async () => {
       msg.textContent = '';
@@ -3039,7 +3059,7 @@ if (authed) {
       try {
         avisarResultado(await api({ accion: 'enviar', ...cuerpo() }));
         elegidas = []; asuntoTocado = false; fotosEnt = {}; cabecera = datos!.cabeceraPorDefecto;
-        campo('asunto').value = ''; campo('intro').value = '';
+        campo('asunto').value = ''; campo('intro').value = ''; pintarAsi();
         vista.hidden = true;
         pintarEntradas(); pintarFotos();
       } catch (err) {
@@ -3064,6 +3084,7 @@ if (authed) {
       t.setSelectionRange(a + m.length, a + m.length + sel.length);
       t.focus();
       vista.hidden = true;
+      pintarAsi(); actualizarBotones();
     });
 
     enviosEl.addEventListener('click', async (ev) => {
@@ -3820,6 +3841,11 @@ if (authed) {
   .nl-formato__btn { font: inherit; font-size: 0.85rem; padding: 0.3rem 0.65rem; border: 1px solid var(--sand); border-radius: var(--radius-sm); background: var(--white); color: var(--ink); cursor: pointer; }
   .nl-formato__btn:hover { border-color: var(--sage); }
   .nl-formato__btn:focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; }
+  .nl-asi { margin-top: 0.6rem; }
+  .nl-asi[hidden] { display: none; }
+  .nl-asi__txt { margin-top: 0.3rem; padding: 0.8rem 1rem; background: var(--white); border: 1px dashed var(--sand); border-radius: var(--radius-sm); font-family: var(--serif, Georgia, serif); font-size: 1.05rem; line-height: 1.6; color: var(--ink); }
+  .nl-asi__txt p { margin: 0 0 0.8rem; }
+  .nl-asi__txt p:last-child { margin-bottom: 0; }
   .nl-prueba .nv-campo { flex: 1 1 240px; }
   .nl-vista { width: 100%; height: 640px; border: 1px solid var(--sand); border-radius: var(--radius); background: var(--white); }
   .nl-vista[hidden] { display: none; }
