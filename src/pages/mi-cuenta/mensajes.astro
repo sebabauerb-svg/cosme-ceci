@@ -140,13 +140,15 @@ const conDia = mensajes.map((m) => {
 
 <style is:global>
   .mg-hilo { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1.4rem; }
-  .mg-dia { text-align: center; font-size: 0.8rem; color: var(--ink-soft); margin: 0.6rem 0 0; text-transform: capitalize; }
+  .mg-dia { text-align: center; font-size: 0.8rem; color: var(--ink-soft); margin: 0.6rem 0 0; }
+  .mg-dia::first-letter { text-transform: uppercase; }
   .mg-burb {
     max-width: min(85%, 30rem); padding: 0.7rem 0.95rem; border-radius: var(--radius); display: grid; gap: 0.25rem;
     overflow-wrap: anywhere;
   }
   .mg-burb .mc__pre { margin: 0; }
   .mg-burb--yo { align-self: flex-end; background: var(--sage-deep); color: var(--white); border-bottom-right-radius: 6px; }
+  .mg-burb--yo .mc__pre, .mg-burb--yo .mg-quien, .mg-burb--yo .mg-hora { color: var(--white); }
   .mg-burb--ceci { align-self: flex-start; background: var(--white); border: 1px solid var(--sand); border-bottom-left-radius: 6px; }
   .mg-quien { font-size: 0.75rem; font-weight: 600; opacity: 0.85; }
   .mg-burb--ceci .mg-quien { color: var(--clay-deep); opacity: 1; }

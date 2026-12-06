@@ -486,8 +486,16 @@ export async function ensurePortal(sql: any) {
   await sql`alter table registros_piel add column if not exists adherencia_texto text`;
   // Los registros de antes del portal quedan como vistos (si no, el primer día
   // aparecerían todos como pendientes en Hoy); los nuevos entran sin ver.
-  await sql`alter table registros_piel add column if not exists visto_at timestamptz default now()`;
-  await sql`alter table registros_piel alter column visto_at drop default`;
+  // Solo la primera vez: un ALTER en cada pedido bloquea la tabla.
+  await sql`
+    do $$ begin
+      if not exists (select 1 from information_schema.columns
+                      where table_name = 'registros_piel' and column_name = 'visto_at') then
+        alter table registros_piel add column visto_at timestamptz default now();
+        alter table registros_piel alter column visto_at drop default;
+      end if;
+    end $$
+  `;
   await sql`
     create table if not exists mensajes_paciente (
       id uuid primary key default gen_random_uuid(),

@@ -1771,7 +1771,7 @@ if (authed) {
       const min = Math.max(1, Math.round((Date.now() - Date.parse(d)) / 60000));
       return min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} d`;
     };
-    async function pintar() {
+    async function pintar(reintento = true): Promise<void> {
       try {
         const res = await fetch('/api/admin/portal?pendientes=1');
         const d = await res.json().catch(() => ({}));
@@ -1788,14 +1788,16 @@ if (authed) {
             <span class="fila__fin">${chip}${CHEV}</span></button>`;
         }).join('') + '</div>';
       } catch {
-        blq!.hidden = true; // si falla, no ensucia Hoy: lo demás sigue andando
+        // Un reintento (ej. arranque en frío); si vuelve a fallar, no ensucia Hoy.
+        if (reintento) { setTimeout(() => pintar(false), 2500); return; }
+        blq!.hidden = true;
       }
     }
     el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-portal]');
       if (b) (window as any).cgAbrirFicha?.(b.dataset.portal, b.dataset.fichaTab);
     });
-    document.addEventListener('cg:portal-cambio', pintar);
+    document.addEventListener('cg:portal-cambio', () => pintar());
     pintar();
   })();
 
