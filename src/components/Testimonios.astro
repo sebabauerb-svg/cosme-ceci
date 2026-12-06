@@ -1,9 +1,18 @@
 ---
+import { getSql } from '../lib/db';
+import { testimoniosPublicados } from '../lib/testimonios';
+
+// Testimonios REALES (dic-2026): los que cada paciente escribe y autoriza desde
+// Mi cuenta y Ceci aprueba en /admin → Contenido → Testimonios. Cuando hay al
+// menos 3 aprobados, reemplazan a los de ejemplo de abajo (src/lib/testimonios.ts).
+let reales: { texto: string; autora: string; detalle: string }[] = [];
+try { reales = await testimoniosPublicados(getSql()); } catch { /* sin base: quedan los de abajo */ }
+
 // ⚠️ PLACEHOLDER — testimonios de EJEMPLO, NO reales. Es OBLIGATORIO reemplazarlos por
 // testimonios reales y con autorización de la persona ANTES de exponer el sitio a tráfico
 // o publicidad (publicar testimonios ficticios como reales es publicidad engañosa).
 // Foco permitido: experiencia, trato y personalización. Nunca curas ni resultados garantizados.
-const testimonios = [
+const ejemplo = [
   {
     texto:
       'Esperaba que me vendiera productos y fue al revés: primero entendió mi piel y hasta me ' +
@@ -27,6 +36,7 @@ const testimonios = [
   },
 ];
 
+const testimonios = reales.length ? reales : ejemplo;
 const [destacado, ...resto] = testimonios;
 ---
 
@@ -41,7 +51,7 @@ const [destacado, ...resto] = testimonios;
         <p class="testi__quote">{destacado.texto}</p>
         <figcaption class="testi__by">
           <strong>{destacado.autora}</strong>
-          <span>{destacado.detalle}</span>
+          {destacado.detalle && <span>{destacado.detalle}</span>}
         </figcaption>
       </figure>
 
@@ -51,7 +61,7 @@ const [destacado, ...resto] = testimonios;
             <p>{t.texto}</p>
             <figcaption class="testi__by">
               <strong>{t.autora}</strong>
-              <span>{t.detalle}</span>
+              {t.detalle && <span>{t.detalle}</span>}
             </figcaption>
           </figure>
         ))}

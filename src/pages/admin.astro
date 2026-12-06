@@ -14,6 +14,8 @@ import { GALERIA, rutaFoto } from '../data/galeria-newsletter';
 import Pacientes from '../components/admin/Pacientes.astro';
 import Alumnas from '../components/admin/Alumnas.astro';
 import CursosEditor from '../components/admin/CursosEditor.astro';
+import TestimoniosAdmin from '../components/admin/Testimonios.astro';
+import Negocio from '../components/admin/Negocio.astro';
 import { formacionActiva } from '../lib/cursos';
 import { perfilActivo } from '../lib/cuenta';
 import { avisosPortalActivos, portalActivo } from '../lib/portal';
@@ -45,11 +47,13 @@ const SECCIONES: Seccion[] = [
   { id: 'cobros', nombre: 'Cobros', titulo: 'Cobros', contador: 'confirmar', vistas: [
     { id: 'reservas', nombre: 'Por confirmar', contador: 'confirmar' },
     { id: 'compras', nombre: 'Compras' },
+    { id: 'negocio', nombre: 'Resumen' },
   ] },
   { id: 'contenido', nombre: 'Contenido', titulo: 'Contenido', vistas: [
     { id: 'novedades', nombre: 'Novedades' },
     { id: 'newsletter', nombre: 'Newsletter' },
     { id: 'formacion', nombre: 'Cursos' },
+    { id: 'testimonios', nombre: 'Testimonios', contador: 'testimonios' },
   ] },
   { id: 'ajustes', nombre: 'Ajustes', titulo: 'Precios y ajustes', vistas: [
     { id: 'precios', nombre: 'Precios' },
@@ -480,6 +484,8 @@ if (authed) {
 
           {formacionActiva() && <Alumnas />}
           <CursosEditor />
+          <TestimoniosAdmin />
+          <Negocio />
 
           <section class="card" data-tab="novedades">
             <div class="card__head">
@@ -829,6 +835,7 @@ if (authed) {
       cuentas[clave] = n;
       pintar('confirmar', cuentas.confirmar);
       pintar('portal', cuentas.portal);
+      pintar('testimonios', cuentas.testimonios ?? 0);
       pintar('hoy', cuentas.confirmar + cuentas.recordar + cuentas.portal);
     };
   })();
@@ -1630,7 +1637,7 @@ if (authed) {
     const elX = document.getElementById('hoy-tambien');
     if (!elT || !elM || !elX) return;
     const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-    const plata = (n: number) => '$ ' + n.toLocaleString('es-UY');
+    const plata = (n: number) => '$ ' + n.toLocaleString('es-UY');
     const DOT: Record<string, string> = { Montevideo: 'mv', 'San José': 'sj' };
     const ahoraUY = Date.now() - 3 * 3600 * 1000;
     const hoyISO = new Date(ahoraUY).toISOString().slice(0, 10);
@@ -3067,6 +3074,11 @@ if (authed) {
   .muted { color: var(--ink-soft); font-size: 0.9rem; margin: 0.3rem 0 0; line-height: 1.6; }
   .card { margin-bottom: 2rem; }
   .card h2 { font-size: 1.4rem; margin-bottom: 0.2rem; }
+  /* Las tarjetas que viven en componentes (Alumnas, Cursos, Testimonios, Resumen)
+     no reciben los estilos scoped de esta página: mismo título y bajada para todas. */
+  :global(.card[data-tab] > h2) { font-size: 1.4rem; margin-bottom: 0.2rem; }
+  :global(.card[data-tab] > .muted) { color: var(--ink-soft); font-size: 0.9rem; margin: 0.3rem 0 0; line-height: 1.6; }
+  :global(.card[data-tab]) { margin-bottom: 2rem; }
 
   /* Tabs de sede — segmented control */
   .sedes-tabs { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; margin: 1.3rem 0 1.5rem; padding: 0.3rem; background: var(--cream-deep); border-radius: var(--radius); }
@@ -3135,7 +3147,7 @@ if (authed) {
   /* Panel del día */
   .disp__dia { background: var(--cream-deep); border: 1px solid var(--sand); border-radius: var(--radius); padding: 1.1rem 1.2rem; min-height: 200px; position: sticky; top: 1rem; }
   .dia-vacio { font-size: 0.9rem; color: var(--ink-soft); line-height: 1.6; margin: 0 0 0.9rem; }
-  .dia-panel__head { text-transform: capitalize; font-family: var(--font-serif); font-size: 1.1rem; font-weight: 500; margin-bottom: 0.9rem; color: var(--ink); }
+  .dia-panel__head { font-family: var(--font-serif); font-size: 1.1rem; font-weight: 500; margin-bottom: 0.9rem; color: var(--ink); }
   .turnos { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem; }
   .turno { display: flex; align-items: center; gap: 0.55rem; background: var(--white); border: 1px solid var(--sand); border-radius: var(--radius-sm); padding: 0.45rem 0.5rem 0.45rem 0.75rem; transition: border-color 0.15s ease; }
   .turno:hover { border-color: color-mix(in srgb, var(--sage) 40%, var(--sand)); }
@@ -3173,7 +3185,7 @@ if (authed) {
   .ag-dia { padding: 0.85rem 0; border-bottom: 1px solid var(--sand); }
   .ag-dia:last-child { border-bottom: 0; padding-bottom: 0; }
   .ag-dia:first-child { padding-top: 0.2rem; }
-  .ag-dia__fecha { text-transform: capitalize; font-weight: 600; font-size: 0.9rem; color: var(--ink); margin-bottom: 0.55rem; }
+  .ag-dia__fecha { font-weight: 600; font-size: 0.9rem; color: var(--ink); margin-bottom: 0.55rem; }
   .ag-sede { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 0.7rem; margin-bottom: 0.5rem; }
   .ag-sede:last-child { margin-bottom: 0; }
   .ag-sede.ag--mv { --c: var(--sage); }
@@ -3304,6 +3316,18 @@ if (authed) {
   .fila__nom { font-weight: 600; }
   .fila__sub { font-size: 0.84rem; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fila__fin { display: flex; align-items: center; gap: 0.5rem; flex: none; }
+  /* Filas con un botón al final (recordatorios): en pantallas angostas el botón
+     baja a su propio renglón en vez de aplastar el nombre. */
+  .fila[data-turno-fila] { flex-wrap: wrap; row-gap: 0.45rem; }
+  .fila[data-turno-fila] .fila__cuerpo { flex: 1 1 9rem; }
+  .fila[data-turno-fila] .fila__fin { margin-left: auto; }
+  @media (max-width: 640px) {
+    /* En el celular, cualquier fila deja bajar el estado antes que cortar el nombre. */
+    .fila { flex-wrap: wrap; row-gap: 0.3rem; }
+    .fila .fila__cuerpo { flex: 1 1 9rem; }
+    .fila .fila__fin { margin-left: auto; }
+  }
+  .pc-item__hold:empty { display: none; }
   .chev { width: 16px; height: 16px; color: var(--ink-soft); }
   .mini { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.85rem 1rem; border-radius: 12px; background: var(--cream); }
   .mini__t { font-weight: 650; }
@@ -3421,7 +3445,7 @@ if (authed) {
   .cal__cell--on.cal__cell--res::after { background: var(--cream); }
 
   .dia-vacio { font-size: 0.9rem; color: var(--ink-soft); line-height: 1.6; margin: 0 0 0.9rem; }
-  .dia-panel__head { text-transform: capitalize; font-family: var(--font-serif); font-size: 1.1rem; font-weight: 500; margin-bottom: 0.9rem; color: var(--ink); }
+  .dia-panel__head { font-family: var(--font-serif); font-size: 1.1rem; font-weight: 500; margin-bottom: 0.9rem; color: var(--ink); }
   .turnos { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem; }
   .turno { display: flex; align-items: center; gap: 0.55rem; background: var(--white); border: 1px solid var(--sand); border-radius: var(--radius-sm); padding: 0.45rem 0.5rem 0.45rem 0.75rem; transition: border-color 0.15s ease; }
   .turno:hover { border-color: color-mix(in srgb, var(--sage) 40%, var(--sand)); }
@@ -3441,7 +3465,7 @@ if (authed) {
   .ag-dia { padding: 0.9rem 0; border-bottom: 1px solid var(--sand); }
   .ag-dia:last-child { border-bottom: 0; padding-bottom: 0; }
   .ag-dia:first-child { padding-top: 0.2rem; }
-  .ag-dia__fecha { text-transform: capitalize; font-weight: 600; font-size: 0.92rem; color: var(--ink); margin-bottom: 0.6rem; }
+  .ag-dia__fecha { font-weight: 600; font-size: 0.92rem; color: var(--ink); margin-bottom: 0.6rem; }
   .ag-sede { display: grid; grid-template-columns: 92px 1fr; align-items: start; gap: 0.5rem 0.8rem; margin-bottom: 0.5rem; }
   .ag-sede:last-child { margin-bottom: 0; }
   .ag-sede.ag--mv { --c: var(--sage); }
@@ -3472,7 +3496,9 @@ if (authed) {
   .pc-item__sede { font-size: 0.66rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--c); }
   .pc-item__hold { font-size: 0.72rem; color: var(--clay-deep); background: color-mix(in srgb, var(--clay) 12%, var(--white)); border: 1px solid color-mix(in srgb, var(--clay) 24%, var(--white)); border-radius: 999px; padding: 0.12rem 0.6rem; white-space: nowrap; }
   .pc-item__nom { font-weight: 600; color: var(--ink); }
-  .pc-item__cuando { font-size: 0.85rem; color: var(--ink-soft); text-transform: capitalize; margin-top: 0.1rem; }
+  .pc-item__cuando { font-size: 0.85rem; color: var(--ink-soft); margin-top: 0.1rem; }
+  /* Solo la primera letra: `capitalize` dejaba "9 De Diciembre · 12:00 H". */
+  .pc-item__cuando::first-letter, .dia-panel__head::first-letter, .ag-dia__fecha::first-letter { text-transform: uppercase; }
   .pc-item__tel { font-size: 0.82rem; margin-top: 0.25rem; }
   .pc-ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; margin-top: 0.7rem; padding-top: 0.7rem; border-top: 1px solid var(--sand); }
   .pc-monto { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.85rem; color: var(--ink-soft); }

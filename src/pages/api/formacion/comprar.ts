@@ -24,7 +24,7 @@ function rateOk(ip: string) {
   return ++c.n <= 6;
 }
 
-// POST /api/formacion/comprar  { curso, nombre, email, telefono? } → { url } del checkout de Mercado Pago.
+// POST /api/formacion/comprar  { curso, nombre, email, telefono?, regalo?: { nombre, email, mensaje? } } → { url } del checkout de Mercado Pago.
 // El precio sale SIEMPRE del servidor (/admin → Precios, con respaldo en src/data/cursos.ts),
 // nunca del navegador. Cuotas: las que permita la cuenta de Mercado Pago de Ceci (sin tope acá).
 export const POST: APIRoute = async ({ request, clientAddress }) => {
@@ -48,14 +48,31 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (nombre.length < 2) return json({ error: 'Escribí tu nombre.' }, 400);
   if (!EMAIL_RE.test(email)) return json({ error: 'Revisá tu email: ahí te llega el acceso al curso.' }, 400);
 
+  // Regalo: quien paga no es quien hace el curso. La fila queda a nombre de quien
+  // lo RECIBE (su email es el del acceso y el de su cuenta); quien paga queda en
+  // regalo_de*. Si puso su propio email como destinataria, no es un regalo.
+  let regalo: { nombre: string; email: string; mensaje: string | null } | null = null;
+  if (body?.regalo && typeof body.regalo === 'object') {
+    const rNombre = String(body.regalo.nombre ?? '').trim().slice(0, 120);
+    const rEmail = String(body.regalo.email ?? '').trim().toLowerCase().slice(0, 200);
+    const rMensaje = String(body.regalo.mensaje ?? '').trim().slice(0, 400) || null;
+    if (rNombre.length < 2) return json({ error: 'Escribí el nombre de quien recibe el regalo.' }, 400);
+    if (!EMAIL_RE.test(rEmail)) return json({ error: 'Revisá el email de quien recibe el regalo: ahí le llega el acceso.' }, 400);
+    if (rEmail !== email) regalo = { nombre: rNombre, email: rEmail, mensaje: rMensaje };
+  }
+
   if (!mpConfigurado()) return json({ error: 'El pago online no está disponible en este momento.' }, 503);
 
   const sql = getSql();
   await ensureCursos(sql);
   const precio = curso.precio as number;
   const ins = (await sql`
-    insert into inscripciones_cursos (curso_id, curso_nombre, nombre, email, telefono, monto_esperado, moneda, token_acceso)
-    values (${curso.id}, ${curso.titulo}, ${nombre}, ${email}, ${telefono}, ${precio}, 'UYU', ${nuevoToken()})
+    insert into inscripciones_cursos
+      (curso_id, curso_nombre, nombre, email, telefono, monto_esperado, moneda, token_acceso, regalo_de, regalo_de_email, regalo_mensaje, nota)
+    values (${curso.id}, ${curso.titulo}, ${regalo ? regalo.nombre : nombre}, ${regalo ? regalo.email : email},
+            ${regalo ? null : telefono}, ${precio}, 'UYU', ${nuevoToken()},
+            ${regalo ? nombre : null}, ${regalo ? email : null}, ${regalo ? regalo.mensaje : null},
+            ${regalo ? `Regalo de ${nombre} (${email}${telefono ? ` · ${telefono}` : ''})` : null})
     returning id
   `) as any[];
   const id = String(ins[0].id);

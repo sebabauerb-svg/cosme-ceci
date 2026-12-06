@@ -628,7 +628,10 @@ export async function notificarCursoPagado(d: {
   monto: string;
   cuotas?: number | null;
   link: string;
+  /** Regalo: `nombre`/`email` son de quien lo recibe; acá, quien lo pagó. */
+  regalo?: { de: string; deEmail: string; mensaje?: string | null } | null;
 }): Promise<boolean> {
+  if (d.regalo) return notificarCursoRegalado({ ...d, regalo: d.regalo });
   try {
     const ceci = process.env.CECI_NOTIF_EMAIL;
     const boton = `<p style="margin:24px 0"><a href="${esc(d.link)}" style="background:#c0805f;color:#fff;text-decoration:none;padding:13px 22px;border-radius:999px;font-family:system-ui,sans-serif;font-weight:600">Entrar a mi curso</a></p>`;
@@ -658,6 +661,66 @@ export async function notificarCursoPagado(d: {
         )
       : Promise.resolve(false);
     const [r] = await Promise.allSettled([alumna, aviso]);
+    return r.status === 'fulfilled' && r.value === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Curso comprado PARA REGALAR: el acceso le llega a quien lo recibe (con el
+ * nombre de quien se lo regala y su mensaje), y a quien pagó le llega la
+ * constancia. A Ceci, el aviso de venta. Devuelve true si salió el mail de la
+ * alumna. Nunca lanza error.
+ */
+async function notificarCursoRegalado(d: {
+  curso: string;
+  nombre: string;
+  email: string;
+  monto: string;
+  cuotas?: number | null;
+  link: string;
+  regalo: { de: string; deEmail: string; mensaje?: string | null };
+}): Promise<boolean> {
+  try {
+    const ceci = process.env.CECI_NOTIF_EMAIL;
+    const p = 'font-family:system-ui;color:#2a302b;line-height:1.6';
+    const mensaje = d.regalo.mensaje
+      ? `<blockquote style="margin:18px 0;padding:12px 16px;border-left:3px solid #c0805f;background:#faf6f0;font-family:Georgia,serif;color:#2a302b;line-height:1.5;white-space:pre-line">${esc(d.regalo.mensaje)}</blockquote>`
+      : '';
+    const alumna = enviar(
+      d.email,
+      `${d.regalo.de} te regaló el curso ${d.curso} — Cecilia Gutiérrez · Cosmetología Médica`,
+      `<h2 style="font-family:Georgia,serif;color:#2a302b">${esc(d.nombre)}, tenés un regalo</h2>
+       <p style="${p}"><strong>${esc(d.regalo.de)}</strong> te regaló el curso <strong>${esc(d.curso)}</strong> de Cecilia Gutiérrez · Cosmetología Médica.</p>
+       ${mensaje}
+       <p style="${p}">Ya es tuyo: desde este link entrás a los módulos y al material descargable, cuando quieras y a tu ritmo.</p>
+       <p style="margin:24px 0"><a href="${esc(d.link)}" style="background:#c0805f;color:#fff;text-decoration:none;padding:13px 22px;border-radius:999px;font-family:system-ui,sans-serif;font-weight:600">Abrir mi regalo</a></p>
+       <p style="font-family:system-ui;color:#55605a;font-size:14px;line-height:1.6">El link es personal: guardá este mail para volver a entrar. También encontrás tu curso y tu avance en <a href="${esc(new URL(d.link).origin)}/mi-cuenta" style="color:#4f5d4c">Mi cuenta</a>, entrando con este email.</p>
+       <p style="font-family:system-ui;color:#55605a;font-size:13px;line-height:1.6">Este curso tiene fines educativos y no reemplaza una consulta personalizada ni médica cuando haga falta.</p>`
+    );
+    const quienRegala = enviar(
+      d.regalo.deEmail,
+      `Tu regalo para ${d.nombre} ya está en su correo — Cecilia Gutiérrez · Cosmetología Médica`,
+      `<h2 style="font-family:Georgia,serif;color:#2a302b">¡Gracias por tu regalo!</h2>
+       <p style="${p}">${esc(d.regalo.de)}, recibimos tu pago por Mercado Pago (${esc(d.monto)}${d.cuotas && d.cuotas > 1 ? ` en ${d.cuotas} cuotas` : ''}) por el curso <strong>${esc(d.curso)}</strong>.</p>
+       <p style="${p}">A <strong>${esc(d.nombre)}</strong> (${esc(d.email)}) ya le mandamos el mail con su acceso${d.regalo.mensaje ? ' y tu mensaje' : ''}. Si no lo encuentra, que revise el correo no deseado; y si escribiste mal su email, respondé este mail o escribinos por WhatsApp y lo corregimos.</p>`
+    );
+    const aviso = ceci
+      ? enviar(
+          ceci,
+          `🎁 Curso regalado: ${d.nombre} (${d.curso})`,
+          `<h2 style="font-family:Georgia,serif;color:#2a302b">Curso de regalo</h2>
+           <div style="font-family:system-ui,sans-serif;line-height:1.7;color:#2a302b">
+             <p style="margin:4px 0"><strong>Curso:</strong> ${esc(d.curso)}</p>
+             <p style="margin:4px 0"><strong>Lo recibe:</strong> ${esc(d.nombre)} (${esc(d.email)})</p>
+             <p style="margin:4px 0"><strong>Lo regala:</strong> ${esc(d.regalo.de)} (${esc(d.regalo.deEmail)})</p>
+             <p style="margin:4px 0"><strong>Pagó:</strong> ${esc(d.monto)} por Mercado Pago</p>
+           </div>
+           <p style="font-family:system-ui;color:#55605a">Ya le mandamos su acceso. Si no le llega, reenviale este link: <a href="${esc(d.link)}">${esc(d.link)}</a></p>`
+        )
+      : Promise.resolve(false);
+    const [r] = await Promise.allSettled([alumna, quienRegala, aviso]);
     return r.status === 'fulfilled' && r.value === true;
   } catch {
     return false;

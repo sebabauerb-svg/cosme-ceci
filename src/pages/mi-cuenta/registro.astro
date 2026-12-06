@@ -1,8 +1,11 @@
 ---
 import CuentaShell from '../../components/cuenta/CuentaShell.astro';
 import { getSql, ensurePortal } from '../../lib/db';
-import { portalActivo } from '../../lib/portal';
+import { portalActivo, ultimaSesion } from '../../lib/portal';
+import { DIAS_CHECKIN } from '../../data/registro';
 import { pacienteActual, perfilActivo, registrosDe } from '../../lib/cuenta';
+import EvolucionPiel from '../../components/cuenta/EvolucionPiel.astro';
+import { hoyUY } from '../../lib/pacientes';
 import { HABITOS, MAX_PRODUCTOS, MOMENTOS, NOTAS, OBJETIVOS, PASOS, SENSACIONES } from '../../data/registro';
 
 // "Mi registro": la paciente cuenta cómo siente la piel y qué productos usa.
@@ -22,6 +25,17 @@ const registros = consintio ? await registrosDe(sql, p.id) : [];
 // El último registro completo (los check-ins del portal no traen productos ni objetivos).
 const ultimo = registros.find((r) => r.tipo !== 'checkin') ?? null;
 const conPortal = portalActivo();
+// La invitación al check-in, solo si su última sesión es reciente y todavía no la contó.
+let checkinPendiente = false;
+if (conPortal && consintio) {
+  const u = await ultimaSesion(sql, p.id);
+  const limite = new Date(Date.parse(hoyUY() + 'T12:00:00Z') - DIAS_CHECKIN * 86400000).toISOString().slice(0, 10);
+  checkinPendiente = !!u && !u.respondida && u.fecha >= limite;
+}
+// Sesiones hechas, para marcarlas en el gráfico de evolución.
+const sesiones = consintio
+  ? ((await sql`select fecha::text as fecha from reservas where paciente_id = ${p.id} and estado = 'confirmada' and fecha is not null and fecha <= ${hoyUY()}::date`) as any[]).map((r) => r.fecha)
+  : [];
 // La rutina cambia poco: precargamos los productos del último registro.
 const productosPrevios = (ultimo?.productos as any[]) ?? [];
 
@@ -32,7 +46,7 @@ const fechaCorta = (f: string) =>
   new Date(f + 'T12:00:00Z').toLocaleDateString('es-UY', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 ---
 
-<CuentaShell title="Mi registro" nombre={p.nombre} activa="registro" pacienteId={p.id}>
+<CuentaShell title="Mi piel" nombre={p.nombre} activa="registro" pacienteId={p.id}>
   {!consintio ? (
     <div class="mc__card">
       <h2 class="mc__t">Antes de empezar</h2>
@@ -47,17 +61,27 @@ const fechaCorta = (f: string) =>
   ) : (
     <>
       <div id="rg-ok" class="mc__ok" role="status" hidden>¡Listo! Guardamos tu registro de hoy. Ceci lo va a ver antes de tu próxima consulta.</div>
-      {conPortal && (
+      {checkinPendiente && (
         <div class="mc__card mc__card--suave">
           <h3>¿Cómo venís desde tu última sesión?</h3>
           <p class="mc__meta">Un check-in corto: cómo sentís la piel, si notaste algo y si pudiste seguir las indicaciones. Podés sumar fotos.</p>
           <div class="mc__acciones"><a class="btn btn--primary" href="/mi-cuenta/como-voy">Contarle a Ceci cómo voy</a></div>
         </div>
       )}
-      <div class="mc__card">
-        <h2 class="mc__t">{ultimo ? '¿Cómo viene tu piel hoy?' : 'Tu registro inicial'}</h2>
+      {ultimo && (
+        <div class="mc__card">
+          <EvolucionPiel registros={registros} sesiones={sesiones} />
+        </div>
+      )}
+      <details class="mc__card rg-nuevo" open={!ultimo} id="nuevo">
+        <summary>
+          <span>
+            <strong>{ultimo ? 'Registrar cómo está mi piel hoy' : 'Tu registro inicial'}</strong>
+            <small>{ultimo ? `Tu último registro es del ${fecha(ultimo.fecha)}` : 'Tu punto de partida'}</small>
+          </span>
+        </summary>
         <p class="mc__sub">{ultimo
-          ? `Tu último registro es del ${fecha(ultimo.fecha)}. Completá lo que cambió: cada registro queda guardado con su fecha para ver tu evolución.`
+          ? 'Completá lo que cambió: cada registro queda guardado con su fecha para ver tu evolución.'
           : 'Contanos cómo está tu piel hoy y qué usás. Es el punto de partida para ver tu evolución. Completá lo que quieras: nada es obligatorio.'}</p>
         <div id="rg-alert" class="mc__alert" role="alert" hidden></div>
         <form id="rg-form" class="mc-form" novalidate>
@@ -111,7 +135,7 @@ const fechaCorta = (f: string) =>
 
           <button type="submit" class="btn btn--primary">Guardar mi registro de hoy</button>
         </form>
-      </div>
+      </details>
 
       {registros.length > 0 && (
         <>
@@ -175,6 +199,8 @@ const fechaCorta = (f: string) =>
   // Paso 2: el registro
   const form = document.getElementById('rg-form') as HTMLFormElement | null;
   if (form) {
+    // Desde el inicio ("Registrar cómo está hoy") llega con #nuevo: abrimos el formulario.
+    if (location.hash === '#nuevo') (document.getElementById('nuevo') as HTMLDetailsElement | null)?.setAttribute('open', '');
     const cfg = JSON.parse(document.getElementById('rg-config')!.textContent || '{}');
     const cont = document.getElementById('rg-prods')!;
     const opts = (arr: string[], ph: string, sel?: string | null) =>
@@ -252,6 +278,19 @@ const fechaCorta = (f: string) =>
     min-width: 44px; min-height: 44px; border-radius: var(--radius-sm);
   }
   .rg-quitar:hover { background: var(--cream-deep); color: var(--clay-deep); }
+  .rg-nuevo summary {
+    cursor: pointer; list-style: none; display: flex; align-items: center; gap: 0.8rem; min-height: 44px;
+  }
+  .rg-nuevo summary::-webkit-details-marker { display: none; }
+  .rg-nuevo summary span { flex: 1; display: grid; gap: 0.1rem; }
+  .rg-nuevo summary strong { font-family: var(--font-serif); font-weight: 500; font-size: 1.2rem; color: var(--ink); }
+  .rg-nuevo summary small { color: var(--ink-soft); font-size: 0.86rem; }
+  .rg-nuevo summary::after {
+    content: '+'; flex: 0 0 2.4rem; height: 2.4rem; display: grid; place-items: center; border-radius: 50%;
+    background: var(--clay); color: var(--white); font-size: 1.4rem; line-height: 1;
+  }
+  .rg-nuevo[open] summary::after { content: '−'; background: var(--cream-deep); color: var(--ink); }
+  .rg-nuevo[open] summary { margin-bottom: 0.9rem; }
   .rg-hist summary { cursor: pointer; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; min-height: 44px; }
   .rg-hist[open] summary { margin-bottom: 0.5rem; }
   .rg-lista { margin: 0.5rem 0; padding-left: 1.1rem; line-height: 1.6; font-size: 0.92rem; }

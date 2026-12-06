@@ -146,12 +146,32 @@ const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las i
                 </p>
               )}
               <p class="compra__sub">Pagás con Mercado Pago, en un pago o en cuotas.</p>
+              <label class="compra__regalo">
+                <input type="checkbox" name="es_regalo" id="es-regalo" />
+                <span><strong>Es para regalar</strong><small>Le llega por mail a quien vos elijas, con tu mensaje.</small></span>
+              </label>
+              <fieldset class="compra__para" id="regalo-campos" hidden>
+                <legend>Para quién es</legend>
+                <label>
+                  Su nombre
+                  <input name="regalo_nombre" autocomplete="off" />
+                </label>
+                <label>
+                  Su email <small>(ahí le llega el regalo)</small>
+                  <input name="regalo_email" type="email" autocomplete="off" />
+                </label>
+                <label>
+                  Tu mensaje <small>(opcional)</small>
+                  <textarea name="regalo_mensaje" rows="3" maxlength="400" placeholder="Para que te tomes un rato para vos."></textarea>
+                </label>
+                <p class="compra__legal">Le llega apenas se acredita el pago. A vos te mandamos la constancia.</p>
+              </fieldset>
               <label>
-                Nombre
+                <span data-rotulo="nombre">Nombre</span>
                 <input name="nombre" autocomplete="name" required />
               </label>
               <label>
-                Email <small>(ahí te llega el acceso)</small>
+                <span>Email <small data-rotulo="email">(ahí te llega el acceso)</small></span>
                 <input name="email" type="email" autocomplete="email" required />
               </label>
               <label>
@@ -160,7 +180,7 @@ const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las i
               </label>
               <p class="compra__error" role="alert" hidden></p>
               <button class="btn btn--primary" type="submit">{pack ? 'Comprar el pack' : 'Inscribirme'}</button>
-              <p class="compra__legal">
+              <p class="compra__legal" data-rotulo="legal">
                 Al pagar, recibís por email tu link personal {pack ? 'a los cursos y sus materiales' : 'al curso y al material'}.
               </p>
             </form>
@@ -199,6 +219,24 @@ const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las i
   if (estado) document.querySelector<HTMLElement>(`.aviso[data-pago="${estado}"]`)?.removeAttribute('hidden');
 
   const form = document.querySelector<HTMLFormElement>('#form-curso');
+  // "Es para regalar": muestra los datos de quien lo recibe y ajusta los rótulos.
+  const esRegalo = document.querySelector<HTMLInputElement>('#es-regalo');
+  const camposRegalo = document.querySelector<HTMLElement>('#regalo-campos');
+  const botonCompra = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const textoCompra = botonCompra?.textContent ?? '';
+  const alternarRegalo = () => {
+    if (!esRegalo || !camposRegalo || !form) return;
+    const si = esRegalo.checked;
+    camposRegalo.hidden = !si;
+    form.querySelector<HTMLElement>('[data-rotulo="nombre"]')!.textContent = si ? 'Tu nombre' : 'Nombre';
+    form.querySelector<HTMLElement>('[data-rotulo="email"]')!.textContent = si ? '(ahí te llega la constancia)' : '(ahí te llega el acceso)';
+    if (botonCompra) botonCompra.textContent = si ? 'Regalar' : textoCompra;
+    const legal = form.querySelector<HTMLElement>('[data-rotulo="legal"]');
+    if (legal) { legal.dataset.propio ??= legal.textContent ?? ''; legal.textContent = si ? 'Al pagar, le llega por email su link personal para entrar cuando quiera.' : legal.dataset.propio; }
+  };
+  esRegalo?.addEventListener('change', alternarRegalo);
+  if (new URLSearchParams(location.search).has('regalo') && esRegalo) esRegalo.checked = true;
+  alternarRegalo();
   form?.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const err = form.querySelector<HTMLElement>('.compra__error')!;
@@ -217,6 +255,9 @@ const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las i
           nombre: fd.get('nombre'),
           email: fd.get('email'),
           telefono: fd.get('telefono'),
+          regalo: esRegalo?.checked
+            ? { nombre: fd.get('regalo_nombre'), email: fd.get('regalo_email'), mensaje: fd.get('regalo_mensaje') }
+            : null,
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -398,6 +439,58 @@ const avisame = whatsappLink(`Hola Ceci, quiero que me avisen cuando abran las i
     border: 1px solid var(--sand);
     border-radius: var(--radius-sm);
     background: var(--white);
+  }
+  .compra__regalo {
+    display: flex !important;
+    grid-template-columns: none;
+    gap: 0.7rem !important;
+    align-items: flex-start;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid var(--sand);
+    border-radius: var(--radius-sm);
+    background: var(--cream);
+    cursor: pointer;
+  }
+  .compra__regalo input {
+    flex: 0 0 auto;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin-top: 0.15rem;
+    padding: 0;
+    accent-color: var(--sage-deep);
+  }
+  .compra__regalo span {
+    display: grid;
+    gap: 0.1rem;
+  }
+  .compra__regalo:has(input:checked) {
+    border-color: var(--sage);
+    background: color-mix(in srgb, var(--sage) 10%, var(--white));
+  }
+  .compra__para {
+    border: 0;
+    padding: 0 0 0.9rem;
+    margin: 0;
+    min-width: 0;
+    display: grid;
+    gap: 0.9rem;
+    border-bottom: 1px solid var(--sand);
+  }
+  .compra__para legend {
+    font-family: var(--font-serif);
+    font-size: 1.05rem;
+    padding: 0;
+    margin-bottom: 0.6rem;
+  }
+  .compra textarea {
+    font: inherit;
+    font-weight: 400;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--sand);
+    border-radius: var(--radius-sm);
+    background: var(--white);
+    resize: vertical;
+    line-height: 1.5;
   }
   .compra__error {
     margin: 0;

@@ -1,0 +1,131 @@
+---
+import CuentaShell from '../../components/cuenta/CuentaShell.astro';
+import { getSql, ensurePerfil } from '../../lib/db';
+import { pacienteActual, perfilActivo } from '../../lib/cuenta';
+import { CIUDADES, MAX_TEXTO, ensureTestimonios, firmaSugerida, testimonioDe } from '../../lib/testimonios';
+
+// "Contá tu experiencia": la paciente escribe su testimonio y autoriza a
+// publicarlo. No se publica solo: lo aprueba Ceci (src/lib/testimonios.ts).
+export const prerender = false;
+if (!perfilActivo()) return Astro.redirect('/');
+Astro.response.headers.set('cache-control', 'no-store');
+
+const sql = getSql();
+await ensurePerfil(sql);
+await ensureTestimonios(sql);
+const p = await pacienteActual(sql, Astro.cookies);
+if (!p) return Astro.redirect('/mi-cuenta');
+const actual = await testimonioDe(sql, p.id);
+const ESTADO: Record<string, [string, string]> = {
+  pendiente: ['Ceci lo está leyendo', ''],
+  aprobado: ['Publicado en la web', 'mc__chip--ok'],
+  rechazado: ['No se publicó', ''],
+};
+---
+
+<CuentaShell title="Contá tu experiencia" nombre={p.nombre} activa="turnos" pacienteId={p.id}>
+  <p class="mc__sub"><a href="/mi-cuenta">← Volver al inicio</a></p>
+  <div id="ex-alert" class="mc__alert" role="alert" hidden></div>
+  {actual ? (
+    <div class="mc__card">
+      <div class="mc__fila">
+        <h2 class="mc__t" style="margin:0">Tu experiencia</h2>
+        <span class={`mc__chip ${ESTADO[actual.estado]?.[1] ?? ''}`}>{ESTADO[actual.estado]?.[0] ?? actual.estado}</span>
+      </div>
+      <blockquote class="ex-cita">{actual.texto}</blockquote>
+      <p class="mc__meta">{actual.firma}{actual.ciudad && actual.ciudad !== 'Otra ciudad' ? ` · ${actual.ciudad}` : ''}</p>
+      <p class="mc__sub" style="margin-top:1rem">
+        {actual.estado === 'aprobado'
+          ? '¡Gracias! Tu experiencia ayuda a otras personas a animarse a consultar. Si cambiás de idea, podés retirarla cuando quieras.'
+          : actual.estado === 'pendiente'
+            ? '¡Gracias por tomarte el tiempo! Ceci la lee antes de que aparezca en la web.'
+            : 'Gracias por contarla. Esta vez no se publicó en la web; si querés, podés retirarla y escribir otra.'}
+      </p>
+      <div class="mc__acciones">
+        <button type="button" class="mc__link" id="ex-retirar">{actual.estado === 'aprobado' ? 'Retirarla de la web' : 'Retirarla'}</button>
+      </div>
+    </div>
+  ) : (
+    <div class="mc__card">
+      <h2 class="mc__t">¿Cómo fue atenderte con Ceci?</h2>
+      <p class="mc__sub">Con dos o tres líneas alcanza: el trato, lo que entendiste de tu piel, cómo te sentiste acompañada. Contalo con tus palabras.</p>
+      <form id="ex-form" class="mc-form" novalidate>
+        <label class="mc-campo">Tu experiencia
+          <textarea name="texto" rows="5" maxlength={MAX_TEXTO} required></textarea>
+          <span class="mc-ayuda"><span id="ex-cuenta">0</span> de {MAX_TEXTO} caracteres</span>
+        </label>
+        <label class="mc-campo">Cómo querés firmar
+          <input type="text" name="firma" maxlength="40" value={firmaSugerida(p.nombre)} required />
+          <span class="mc-ayuda">Tu nombre y la inicial del apellido, o solo tu nombre.</span>
+        </label>
+        <fieldset class="mc-sec">
+          <legend style="font-family:inherit;font-size:0.92rem;font-weight:600">Dónde te atendés</legend>
+          <div class="mc-ops">
+            {CIUDADES.map((c) => <label><input type="radio" name="ciudad" value={c} /> {c}</label>)}
+          </div>
+        </fieldset>
+        <label class="mc-check"><input type="checkbox" name="autorizo" required />
+          <span>Autorizo a Cecilia Gutiérrez a publicar este texto en su web y sus redes con la firma que indiqué. Puedo pedir que se retire cuando quiera.</span>
+        </label>
+        <button type="submit" class="btn btn--primary">Enviar mi experiencia</button>
+        <p class="mc-ayuda">No se publica en el momento: Ceci la lee primero.</p>
+      </form>
+    </div>
+  )}
+</CuentaShell>
+
+<script>
+  const alerta = document.getElementById('ex-alert')!;
+  async function post(body: unknown) {
+    const res = await fetch('/api/cuenta/testimonio', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.ok) throw new Error(d.error || 'No pudimos guardar. Probá de nuevo.');
+  }
+  const form = document.getElementById('ex-form') as HTMLFormElement | null;
+  if (form) {
+    const ta = form.elements.namedItem('texto') as HTMLTextAreaElement;
+    const cuenta = document.getElementById('ex-cuenta')!;
+    ta.addEventListener('input', () => { cuenta.textContent = String(ta.value.length); });
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      alerta.hidden = true;
+      const btn = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+      btn.disabled = true; btn.textContent = 'Enviando…';
+      try {
+        await post({
+          accion: 'enviar', texto: ta.value,
+          firma: (form.elements.namedItem('firma') as HTMLInputElement).value,
+          ciudad: (form.querySelector('input[name="ciudad"]:checked') as HTMLInputElement | null)?.value ?? null,
+          autorizo: (form.elements.namedItem('autorizo') as HTMLInputElement).checked,
+        });
+        location.reload();
+      } catch (e) {
+        alerta.textContent = (e as Error).message; alerta.hidden = false;
+        alerta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        btn.disabled = false; btn.textContent = 'Enviar mi experiencia';
+      }
+    });
+  }
+  // Retirar en dos toques (sin confirm(), que algunos navegadores bloquean).
+  const retirar = document.getElementById('ex-retirar') as HTMLButtonElement | null;
+  let armado = false;
+  retirar?.addEventListener('click', async () => {
+    if (!armado) {
+      armado = true; const antes = retirar.textContent; retirar.textContent = 'Tocá de nuevo para confirmar';
+      setTimeout(() => { if (armado) { armado = false; retirar.textContent = antes; } }, 6000);
+      return;
+    }
+    retirar.disabled = true;
+    try { await post({ accion: 'retirar' }); location.reload(); }
+    catch (e) { alerta.textContent = (e as Error).message; alerta.hidden = false; retirar.disabled = false; }
+  });
+</script>
+
+<style>
+  .ex-cita {
+    margin: 1rem 0 0.6rem; padding-left: 1rem; border-left: 3px solid var(--clay);
+    font-family: var(--font-serif); font-size: 1.15rem; line-height: 1.45; color: var(--ink);
+  }
+</style>

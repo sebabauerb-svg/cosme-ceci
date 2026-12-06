@@ -1089,9 +1089,11 @@ const config = {
   .pc-orden { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 
   /* Lista */
-  .pc-item { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0.2rem 0.8rem; width: 100%; text-align: left; font: inherit; color: var(--ink); padding: 0.85rem 0.2rem; background: none; border: 0; border-top: 1px solid var(--sand); cursor: pointer; }
-  .pc-item:hover { background: var(--cream); }
-  .pc-item:focus-visible { outline: 2px solid var(--sage); outline-offset: -2px; }
+  /* button.pc-item: las tarjetas "por confirmar" del panel también son .pc-item (div);
+     sin el `button` estas reglas globales las desarmaban (quedaban en dos columnas). */
+  button.pc-item { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0.2rem 0.8rem; width: 100%; text-align: left; font: inherit; color: var(--ink); padding: 0.85rem 0.2rem; background: none; border: 0; border-top: 1px solid var(--sand); cursor: pointer; }
+  button.pc-item:hover { background: var(--cream); }
+  button.pc-item:focus-visible { outline: 2px solid var(--sage); outline-offset: -2px; }
   .pc-avatar { grid-row: span 3; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--cream-deep); color: var(--clay-deep); display: grid; place-items: center; font-family: var(--font-serif); }
   .pc-item__top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; }
   .pc-item__sub { font-size: 0.85rem; color: var(--ink-soft); overflow-wrap: anywhere; }

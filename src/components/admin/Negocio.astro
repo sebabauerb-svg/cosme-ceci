@@ -1,0 +1,182 @@
+---
+/**
+ * /admin → Cobros → Resumen: cómo viene el negocio mes a mes y de dónde sale
+ * la plata (consultorio, online en vivo, Club y paquetes, cursos). Sirve para
+ * ver cuánto entra sin que Ceci esté atendiendo. Datos: /api/admin/negocio
+ * (es un estimado: ver la explicación ahí).
+ */
+---
+
+<section class="card" data-tab="negocio">
+  <h2>Resumen</h2>
+  <p class="muted">Cómo viene cada mes y de dónde sale. Es un estimado: lo acordado en los turnos que ya atendiste, más las compras y los cursos pagos.</p>
+  <div id="ng-meses" class="ng-meses" role="tablist" aria-label="Mes"></div>
+  <div id="ng-cuerpo"><div class="esq"><i></i><i></i><i></i></div></div>
+</section>
+
+<script>
+  (() => {
+    const cuerpo = document.getElementById('ng-cuerpo');
+    if (!cuerpo) return;
+    const selector = document.getElementById('ng-meses')!;
+    const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    const pesos = (n: number) => '$' + Math.round(n).toLocaleString('es-UY');
+    const nombreMes = (k: string, largo = false) => {
+      const s = new Date(k + '-15T12:00:00Z').toLocaleDateString('es-UY', { month: largo ? 'long' : 'short', timeZone: 'UTC' }).replace('.', '');
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    };
+    type Mes = {
+      mes: string; consultorio: number; online: number; planes: number; cursos: number; usd: number; total: number;
+      turnos: number; sinMonto: number; nuevas: number; vuelven: number; cursosVendidos: number; suscriptas: number; enCurso: boolean;
+    };
+    const CANALES: { id: 'consultorio' | 'online' | 'planes' | 'cursos'; nombre: string; ayuda: string }[] = [
+      { id: 'consultorio', nombre: 'Consultorio', ayuda: 'Consultas y tratamientos en camilla' },
+      { id: 'online', nombre: 'Online en vivo', ayuda: 'Consulta virtual y Skincare Inteligente' },
+      { id: 'planes', nombre: 'Club y paquetes', ayuda: 'Se cobran por adelantado' },
+      { id: 'cursos', nombre: 'Cursos', ayuda: 'Entra sin que estés atendiendo' },
+    ];
+    let datos: { meses: Mes[]; proximos30: number; suscriptasTotal: number } | null = null;
+    let elegido = '';
+    let cargada = false;
+
+    function pintar() {
+      if (!datos) return;
+      const meses = datos.meses;
+      const i = Math.max(0, meses.findIndex((m) => m.mes === elegido));
+      const m = meses[i];
+      const antes = meses[i - 1];
+      selector.innerHTML = meses.map((x) =>
+        `<button type="button" role="tab" class="ng-mes" data-mes="${x.mes}" aria-selected="${x.mes === m.mes}">${nombreMes(x.mes)}</button>`).join('');
+
+      let comparacion = '';
+      if (antes && antes.total > 0 && !m.enCurso) {
+        const dif = Math.round(((m.total - antes.total) / antes.total) * 100);
+        comparacion = dif === 0 ? `Igual que ${nombreMes(antes.mes, true).toLowerCase()}`
+          : `${dif > 0 ? '+' : '−'}${Math.abs(dif)}% contra ${nombreMes(antes.mes, true).toLowerCase()}`;
+      } else if (m.enCurso) comparacion = 'Mes en curso: todavía se están sumando turnos';
+      const sinAgenda = m.cursos;
+      const maxCanal = Math.max(1, ...CANALES.map((c) => m[c.id]));
+      const maxMes = Math.max(1, ...meses.map((x) => x.total));
+
+      cuerpo!.innerHTML = `
+        <div class="ng-top">
+          <div class="ng-total">
+            <span class="ng-et">Ingresos estimados · ${esc(nombreMes(m.mes, true))}</span>
+            <strong>${pesos(m.total)}</strong>
+            ${m.usd ? `<span class="ng-usd">+ U$S ${Math.round(m.usd).toLocaleString('es-UY')} del Club Premium</span>` : ''}
+            <span class="ng-comp">${esc(comparacion)}</span>
+          </div>
+          <div class="ng-serie" role="img" aria-label="Ingresos estimados de los últimos ${meses.length} meses">
+            ${meses.map((x) => `
+              <button type="button" class="ng-col" data-mes="${x.mes}" aria-pressed="${x.mes === m.mes}" title="${esc(nombreMes(x.mes, true))}: ${pesos(x.total)}">
+                <span class="ng-col__b"><i style="height:${Math.max(2, (x.total / maxMes) * 100)}%"><b style="height:${x.total ? (x.cursos / x.total) * 100 : 0}%"></b></i></span>
+                <span class="ng-col__m">${nombreMes(x.mes)}</span>
+              </button>`).join('')}
+          </div>
+        </div>
+        <p class="ng-ley"><span><i></i>Con tu agenda</span><span><i class="is-libre"></i>Cursos</span></p>
+
+        <h3 class="ng-h">De dónde salió</h3>
+        <ul class="ng-canales">
+          ${CANALES.map((c) => {
+            const v = m[c.id];
+            const pct = m.total ? Math.round((v / m.total) * 100) : 0;
+            return `<li class="ng-canal ${c.id === 'cursos' ? 'is-libre' : ''}">
+              <div class="ng-canal__n"><strong>${c.nombre}</strong><span>${c.ayuda}</span></div>
+              <div class="ng-canal__v"><strong>${pesos(v)}</strong><span>${pct}%</span></div>
+              <div class="ng-canal__b"><i style="width:${(v / maxCanal) * 100}%"></i></div>
+            </li>`;
+          }).join('')}
+        </ul>
+        ${m.sinMonto ? `<p class="ng-falta"><strong>${m.sinMonto} ${m.sinMonto === 1 ? 'turno atendido no tiene' : 'turnos atendidos no tienen'} monto cargado</strong> y ${m.sinMonto === 1 ? 'cuenta' : 'cuentan'} como $0. Suelen ser los que marcaste a mano. Para que el resumen sea real, cargá el total de cada turno al atenderlo, en Agenda → Turnos (con “Días pasados” ves las últimas dos semanas).</p>` : ''}
+        <p class="ng-clave">${m.total
+          ? (sinAgenda > 0
+            ? `<strong>${Math.round((sinAgenda / m.total) * 100)}% de lo del mes entró sin que estuvieras atendiendo</strong> (cursos). Cada alumna nueva suma sin ocupar un turno.`
+            : 'Este mes todo lo que entró dependió de tu agenda. Los cursos son la forma de sumar ingresos sin ocupar turnos.')
+          : 'Todavía no hay movimientos este mes.'}</p>
+
+        <h3 class="ng-h">Pacientes y alcance</h3>
+        <div class="ng-kpis">
+          <div><strong>${m.turnos}</strong><span>${m.turnos === 1 ? 'turno atendido' : 'turnos atendidos'}</span></div>
+          <div><strong>${m.nuevas}</strong><span>${m.nuevas === 1 ? 'paciente nueva' : 'pacientes nuevas'}</span></div>
+          <div><strong>${m.vuelven}</strong><span>${m.vuelven === 1 ? 'que volvió' : 'que volvieron'}</span></div>
+          <div><strong>${m.cursosVendidos}</strong><span>${m.cursosVendidos === 1 ? 'curso vendido' : 'cursos vendidos'}</span></div>
+          <div><strong>${m.suscriptas}</strong><span>altas al newsletter (${datos.suscriptasTotal} en total)</span></div>
+          <div><strong>${datos.proximos30}</strong><span>turnos ya agendados para los próximos 30 días</span></div>
+        </div>
+        <p class="ng-nota">Los turnos valen lo que cargaste como total acordado; si no lo cargaste, el precio de lista. Las sesiones de un paquete no suman de nuevo: cuentan cuando se pagó el paquete.</p>`;
+    }
+
+    async function cargar() {
+      cargada = true;
+      try {
+        const res = await fetch('/api/admin/negocio?meses=6');
+        if (res.status === 401) throw new Error('Tu sesión expiró. Recargá la página e ingresá de nuevo.');
+        const d = await res.json();
+        if (!d.ok) throw new Error(d.error || 'No se pudo armar el resumen.');
+        datos = d;
+        elegido = d.meses[d.meses.length - 1].mes;
+        pintar();
+      } catch (err) { cuerpo!.innerHTML = `<p class="ag-vacia">${esc((err as Error).message)}</p>`; }
+    }
+    const elegir = (ev: Event) => {
+      const mes = (ev.target as HTMLElement).closest<HTMLElement>('[data-mes]')?.dataset.mes;
+      if (mes) { elegido = mes; pintar(); }
+    };
+    selector.addEventListener('click', elegir);
+    cuerpo.addEventListener('click', elegir);
+
+    const tab = document.querySelector<HTMLButtonElement>('.tab[data-ir="negocio"]');
+    const siActiva = () => { if (!cargada && tab?.getAttribute('aria-current') === 'true') cargar(); };
+    if (tab) new MutationObserver(siActiva).observe(tab, { attributes: true, attributeFilter: ['aria-current'] });
+    siActiva();
+  })();
+</script>
+
+<style is:global>
+  .ng-meses { display: flex; gap: 0.3rem; overflow-x: auto; margin: 1.1rem 0 1.2rem; padding-bottom: 0.2rem; scrollbar-width: none; }
+  .ng-meses::-webkit-scrollbar { display: none; }
+  .ng-mes { font: inherit; font-size: 0.88rem; font-weight: 600; padding: 0.45rem 0.9rem; min-height: 40px; border-radius: 999px; border: 1px solid var(--sand); background: var(--white); color: var(--ink-soft); cursor: pointer; white-space: nowrap; }
+  .ng-mes[aria-selected='true'] { background: var(--sage-deep); border-color: var(--sage-deep); color: var(--cream); }
+  .ng-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1.5rem; align-items: end; }
+  .ng-total { display: grid; gap: 0.2rem; }
+  .ng-et { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+  .ng-total strong { font-family: var(--font-serif); font-weight: 500; font-size: clamp(2.2rem, 6vw, 3rem); line-height: 1.05; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .ng-usd { font-size: 0.92rem; font-weight: 600; color: var(--ink); }
+  .ng-comp { font-size: 0.88rem; color: var(--ink-soft); }
+  .ng-serie { display: flex; gap: 0.4rem; align-items: stretch; height: 8.5rem; }
+  .ng-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 0.3rem; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; color: var(--ink-soft); }
+  .ng-col__b { flex: 1; display: flex; align-items: flex-end; }
+  .ng-col__b i { display: flex; align-items: flex-end; width: 100%; border-radius: 6px 6px 2px 2px; background: color-mix(in srgb, var(--sage) 38%, var(--white)); overflow: hidden; }
+  .ng-col__b b { display: block; width: 100%; background: var(--clay); }
+  .ng-col[aria-pressed='true'] .ng-col__b i { background: var(--sage-deep); }
+  .ng-col[aria-pressed='true'] { color: var(--ink); font-weight: 600; }
+  .ng-col__m { font-size: 0.74rem; text-align: center; }
+  .ng-h { font-size: 1.05rem; margin: 1.8rem 0 0.7rem; }
+  .ng-canales { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
+  .ng-canal { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem 1rem; align-items: end; }
+  .ng-canal__n, .ng-canal__v { display: grid; gap: 0.05rem; }
+  .ng-canal__n span { font-size: 0.82rem; color: var(--ink-soft); }
+  .ng-canal__v { text-align: right; font-variant-numeric: tabular-nums; }
+  .ng-canal__v span { font-size: 0.82rem; color: var(--ink-soft); }
+  .ng-canal__b { grid-column: 1 / -1; height: 8px; border-radius: 999px; background: var(--cream-deep); overflow: hidden; }
+  .ng-canal__b i { display: block; height: 100%; border-radius: 999px; background: color-mix(in srgb, var(--sage) 55%, var(--white)); }
+  .ng-canal.is-libre .ng-canal__b i { background: var(--clay); }
+  .ng-clave { margin: 1rem 0 0; padding: 0.8rem 0.95rem; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--clay) 8%, var(--cream)); font-size: 0.9rem; line-height: 1.55; color: var(--ink-soft); }
+  .ng-clave strong { color: var(--ink); }
+  .ng-falta { margin: 0.8rem 0 0; padding: 0.75rem 0.95rem; border-radius: var(--radius-sm); border: 1px solid var(--sand); background: var(--white); font-size: 0.88rem; line-height: 1.55; color: var(--ink-soft); }
+  .ng-falta strong { color: var(--ink); }
+  .ng-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; }
+  .ng-kpis > div { border: 1px solid var(--sand); border-radius: var(--radius-sm); padding: 0.75rem 0.85rem; display: grid; gap: 0.1rem; background: var(--white); }
+  .ng-kpis strong { font-family: var(--font-serif); font-weight: 500; font-size: 1.6rem; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .ng-kpis span { font-size: 0.82rem; line-height: 1.4; color: var(--ink-soft); }
+  .ng-nota { margin: 1.2rem 0 0; font-size: 0.8rem; line-height: 1.5; color: var(--ink-soft); }
+  .ng-ley { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; justify-content: flex-end; margin: 0.5rem 0 0; font-size: 0.78rem; color: var(--ink-soft); }
+  .ng-ley i { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px; margin-right: 0.3rem; vertical-align: -0.05rem; background: color-mix(in srgb, var(--sage) 38%, var(--white)); }
+  .ng-ley i.is-libre { background: var(--clay); }
+  @media (max-width: 720px) {
+    .ng-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ng-top { grid-template-columns: 1fr; gap: 1rem; }
+    .ng-serie { height: 7rem; }
+  }
+</style>

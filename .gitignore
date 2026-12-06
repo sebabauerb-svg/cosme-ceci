@@ -35,3 +35,6 @@ Thumbs.db
 # Herramienta externa de diseño (no es parte del sitio)
 .claude/skills/impeccable/
 .impeccable/
+
+# Modo local con base de prueba (npm run dev:local)
+.local-dev/

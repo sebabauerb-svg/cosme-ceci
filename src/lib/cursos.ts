@@ -62,6 +62,11 @@ export async function ensureCursos(sql: any) {
   // transferencia, regalo). Las de antes de esta columna son todas de Mercado Pago.
   await sql`alter table inscripciones_cursos add column if not exists forma_pago text not null default 'mercadopago'`;
   await sql`alter table inscripciones_cursos add column if not exists nota text`;
+  // Regalo (dic-2026): quien compra no es la alumna. nombre/email de la fila son
+  // de quien RECIBE el curso; acá queda quién lo pagó y su mensaje.
+  await sql`alter table inscripciones_cursos add column if not exists regalo_de text`;
+  await sql`alter table inscripciones_cursos add column if not exists regalo_de_email text`;
+  await sql`alter table inscripciones_cursos add column if not exists regalo_mensaje text`;
   // Mi cuenta: a qué ficha pertenece la compra, y el avance de cada alumna.
   await ensurePacientes(sql);
   await sql`alter table pacientes add column if not exists origen text`;
@@ -316,6 +321,7 @@ export async function procesarPagoCurso(sql: any, pago: any, paymentId: string, 
     monto: formatMonto(pagado as number, ins.moneda),
     cuotas,
     link: linkAcceso(origin, upd[0].token_acceso),
+    regalo: ins.regalo_de_email ? { de: ins.regalo_de || 'Alguien', deEmail: ins.regalo_de_email, mensaje: ins.regalo_mensaje } : null,
   });
   if (enviado) await sql`update inscripciones_cursos set acceso_enviado_at = now() where id = ${id}`;
 }

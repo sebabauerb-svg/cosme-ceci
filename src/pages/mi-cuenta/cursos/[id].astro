@@ -7,6 +7,8 @@ import { getSql, ensurePerfil } from '../../../lib/db';
 import { cuentaActiva, pacienteActual } from '../../../lib/cuenta';
 import { contenidosCursos, cursosDeFicha, ensureCursos, formacionActiva, progresoDeFicha } from '../../../lib/cursos';
 import { whatsappLink } from '../../../data/site';
+import { CURSOS, aLaVenta, precioVigente } from '../../../data/cursos';
+import { leerPrecios } from '../../../lib/precios-vigentes';
 
 // Un curso de Mis cursos: sus módulos (video + "Marcar como hecho") y el material.
 export const prerender = false;
@@ -24,6 +26,11 @@ const curso = (await cursosDeFicha(sql, p.id)).find((x) => x.curso.id === id)?.c
 if (!curso) return Astro.redirect('/mi-cuenta/cursos');
 const hechos = (await progresoDeFicha(sql, p.id))[curso.id] ?? [];
 const contenidos = (await contenidosCursos(sql))[curso.id];
+// Curso completo: qué sigue (el otro curso si no lo tiene, llevarlo a la consulta, regalarlo).
+const mios = (await cursosDeFicha(sql, p.id)).map((x) => x.curso.id);
+const completo = curso.clases.length > 0 && curso.clases.every((c) => hechos.includes(c.id));
+const precios = await leerPrecios();
+const otros = CURSOS.filter((c) => !mios.includes(c.id) && aLaVenta({ precio: precioVigente(c, precios) }));
 ---
 
 <CuentaShell title={curso.titulo} nombre={p.nombre} activa="cursos">
@@ -36,11 +43,42 @@ const contenidos = (await contenidosCursos(sql))[curso.id];
     <MaterialDoc curso={curso} />
   </div>
 
+  {completo && (
+    <section class="mc__card mcc__sigue">
+      <span class="mc__chip mc__chip--ok">Curso completo</span>
+      <h2 class="mc__t">¿Qué sigue?</h2>
+      <ul>
+        {otros.map((c) => (
+          <li>
+            <div><strong>{c.titulo}</strong><span>{c.categoria} · {c.duracion}</span></div>
+            <a class="btn btn--ghost" href={`/formacion/${c.id}`}>Ver el curso</a>
+          </li>
+        ))}
+        <li>
+          <div><strong>Llevá lo que aprendiste a tu piel</strong><span>En la consulta lo ajustamos a tu caso, con una evaluación profesional.</span></div>
+          <a class="btn btn--ghost" href="/reservar">Reservar consulta</a>
+        </li>
+        <li>
+          <div><strong>¿Se lo recomendarías a alguien?</strong><span>Podés regalarle este curso: le llega por mail con tu mensaje.</span></div>
+          <a class="btn btn--ghost" href={`/formacion/${curso.id}?regalo#inscribirme`}>Regalarlo</a>
+        </li>
+      </ul>
+    </section>
+  )}
+
   <p class="mc__sub" style="text-align:center;margin-top:1.8rem">
     ¿Dudas sobre el curso? <a href={whatsappLink(`Hola Ceci, estoy haciendo ${curso.titulo} y tengo una consulta.`)} target="_blank" rel="noopener">Escribile a Ceci</a>.
   </p>
 </CuentaShell>
 
 <style is:global>
+  .mcc__sigue { margin-top: 1.4rem; background: var(--cream-deep); }
+  .mcc__sigue .mc__t { margin: 0.6rem 0 0.4rem; }
+  .mcc__sigue ul { list-style: none; margin: 0; padding: 0; }
+  .mcc__sigue li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.9rem 0; border-top: 1px solid var(--sand); }
+  .mcc__sigue li:first-child { border-top: 0; }
+  .mcc__sigue li div { flex: 1 1 14rem; min-width: 0; display: grid; gap: 0.1rem; }
+  .mcc__sigue li span { font-size: 0.88rem; color: var(--ink-soft); line-height: 1.5; }
+  .mcc__sigue .btn { background: var(--white); }
   .mcc__volver { display: inline-block; margin-bottom: 1rem; color: var(--sage-deep); font-weight: 600; text-decoration: none; font-size: 0.92rem; min-height: 44px; line-height: 44px; }
 </style>

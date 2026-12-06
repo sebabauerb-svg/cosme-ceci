@@ -26,6 +26,7 @@ import { POLITICA_CANCELACION } from '../data/pago';
       <section id="mt-turno" class="mt__card" hidden>
         <p class="mt__saludo" id="mt-saludo"></p>
         <dl class="mt__datos" id="mt-datos"></dl>
+        <a class="mt__ics" id="mt-ics" hidden>Agregar a mi calendario</a>
       </section>
 
       <section id="mt-elegir" hidden>
@@ -50,6 +51,7 @@ import { POLITICA_CANCELACION } from '../data/pago';
         <h2>¡Listo, cambiamos tu turno!</h2>
         <p id="mt-listo-txt"></p>
         <p class="mt__sub">Te mandamos un mail con el nuevo horario.</p>
+        <a class="mt__ics" id="mt-ics2">Agregar el nuevo horario a mi calendario</a>
       </section>
 
       <p class="mt__wa">
@@ -94,6 +96,10 @@ import { POLITICA_CANCELACION } from '../data/pago';
       const dd = document.createElement('dd'); dd.textContent = v;
       row.append(dt, dd); dl.appendChild(row);
     }
+    // El archivo .ics solo existe para turnos confirmados con día y hora.
+    const ics = `/api/mi-turno-ics?c=${encodeURIComponent(codigo)}`;
+    $('mt-ics').href = ics; $('mt-ics2').href = ics;
+    $('mt-ics').hidden = !t.confirmado;
     $('mt-turno').hidden = false;
     $('mt-wa').href = waLink(`Hola Ceci! Soy ${t.nombre}, te escribo por mi turno del ${t.fechaLarga} a las ${t.hora} h.`);
   }
@@ -246,6 +252,7 @@ import { POLITICA_CANCELACION } from '../data/pago';
     max-width: 460px; margin: 1rem auto 0;
   }
   [hidden] { display: none !important; }
+  .mt__ics { display: inline-block; margin-top: 0.9rem; min-height: 44px; line-height: 44px; color: var(--sage-deep); font-weight: 600; font-size: 0.94rem; text-decoration: underline; text-underline-offset: 3px; }
 </style>
 
 <!-- Elementos creados por JS: estilos globales (mismo look que /reservar). -->
