@@ -75,6 +75,8 @@ function vista(r: any) {
     hora: r.hora,
     cambiosRestantes: Math.max(0, MAX_CAMBIOS_PACIENTE - Number(r.cambios_paciente ?? 0)),
     anticipacion: anticipacionH(r.sede),
+    // Confirmado con día y hora: se puede bajar al calendario (/api/mi-turno-ics).
+    confirmado: r.estado === 'confirmada' && !!r.fecha && !!r.hora,
   };
 }
 
