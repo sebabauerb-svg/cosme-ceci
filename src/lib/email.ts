@@ -47,7 +47,7 @@ type Datos = {
   /** true si la clienta fue redirigida al checkout de MercadoPago */
   pagoOnline?: boolean;
   /** camino de reserva: 'coordinar' = sin pago, queda a confirmar por Ceci;
-   *  'credito' = usó su seña a favor (src/lib/creditos.ts), también a confirmar. */
+   *  'credito' = usó su seña a favor (src/lib/creditos.ts); desde dic-2026 se confirma sola (reservar.ts). */
   via?: 'pagar' | 'coordinar' | 'credito';
   /** seña que reserva el turno (lo único que se cobra por la web) */
   sena?: number | null;
@@ -142,7 +142,7 @@ function bloqueCambio(d: Datos) {
  * opts.online (default true): pago acreditado por MercadoPago. Si es false, la
  * confirmó Ceci a mano desde el panel (sin pago online), y el copy lo refleja.
  */
-export async function notificarReservaConfirmada(d: Datos, opts: { online?: boolean } = {}) {
+export async function notificarReservaConfirmada(d: Datos, opts: { online?: boolean; conCredito?: boolean } = {}) {
   try {
     const online = opts.online !== false;
     const ceci = process.env.CECI_NOTIF_EMAIL;
@@ -154,8 +154,14 @@ export async function notificarReservaConfirmada(d: Datos, opts: { online?: bool
           ceci,
           online
             ? `✅ Pago confirmado: ${d.nombre} (${d.modalidad})`
+            : opts.conCredito
+            ? `✅ Turno confirmado con seña a favor: ${d.nombre} (${d.modalidad})`
             : `✅ Turno confirmado: ${d.nombre} (${d.modalidad})`,
-          `<h2 style="font-family:Georgia,serif;color:#2a302b">${online ? 'Turno confirmado (pago acreditado)' : 'Turno confirmado'}</h2>${detalle}<p style="color:#55605a">El cupo quedó reservado.</p>`
+          `<h2 style="font-family:Georgia,serif;color:#2a302b">${online ? 'Turno confirmado (pago acreditado)' : 'Turno confirmado'}</h2>${detalle}<p style="color:#55605a">${
+            opts.conCredito
+              ? `El cupo quedó reservado. La seña${d.sena != null ? ` ($${esc(d.sena)})` : ''} está cubierta con su seña a favor de un turno que canceló a tiempo: no hay que cobrarla de nuevo. Ya está en tu calendario.`
+              : 'El cupo quedó reservado.'
+          }</p>`
         )
       );
     }
@@ -177,6 +183,8 @@ export async function notificarReservaConfirmada(d: Datos, opts: { online?: bool
                  : d.pagoTotal
                  ? 'recibimos el pago de tu sesión por Mercado Pago y tu turno quedó confirmado'
                  : 'recibimos tu seña por MercadoPago y tu turno quedó confirmado'
+               : opts.conCredito
+                 ? 'usamos tu seña a favor y tu turno quedó confirmado'
                : d.sena != null
                  ? 'confirmamos tu pago y tu turno quedó agendado'
                  : 'confirmamos tu turno'
