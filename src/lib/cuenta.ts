@@ -199,7 +199,8 @@ export async function turnosDe(sql: any, pacienteId: string) {
   return (await sql`
     select r.id, r.estado::text as estado, r.modalidad, coalesce(s.nombre, '') as sede,
            r.fecha::text as fecha, to_char(r.hora,'HH24:MI') as hora, r.token_gestion,
-           r.tratamientos, r.notas, pl.tratamiento as plan_tratamiento
+           r.tratamientos, r.notas, pl.tratamiento as plan_tratamiento, r.producto,
+           (r.reserva_grupo is not null or exists (select 1 from reservas g where g.reserva_grupo = r.id)) as en_grupo
       from reservas r left join sedes s on s.id = r.sede_id
       left join planes pl on pl.id = r.plan_id
      where r.paciente_id = ${pacienteId}

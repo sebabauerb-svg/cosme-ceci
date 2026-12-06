@@ -1,7 +1,8 @@
 ---
 import CuentaShell from '../../components/cuenta/CuentaShell.astro';
 import PlanesCuenta from '../../components/cuenta/PlanesCuenta.astro';
-import { getSql, ensurePerfil, ensurePlanesAgenda } from '../../lib/db';
+import { getSql, ensureCompras, ensurePerfil, ensurePlanesAgenda } from '../../lib/db';
+import { motivoTexto, puedeCancelar } from '../../lib/cancelar';
 import { planesDePaciente, type PlanPaciente } from '../../lib/planes-agenda';
 import { cuentaActiva, faltanDatos, nombreConsulta, pacienteActual, perfilActivo, turnosDe } from '../../lib/cuenta';
 import { hoyUY, vincularPendientes } from '../../lib/pacientes';
@@ -51,6 +52,7 @@ let invitarExperiencia = false;
 const hoy = hoyUY();
 if (p) {
   await vincularPendientes(sql); // reservas recientes que todavía no tienen ficha
+  await ensureCompras(sql); // producto y reserva_grupo: qué turnos se pueden cancelar desde acá
   const turnos = await turnosDe(sql, p.id);
   proximos = turnos.filter((t) => t.fecha >= hoy).reverse();
   anteriores = turnos.filter((t) => t.fecha < hoy && t.estado === 'confirmada');
@@ -104,6 +106,16 @@ const ESTADO: Record<string, [string, string]> = {
 };
 const waTurno = whatsappLink('Hola Ceci! Te escribo por mi turno.');
 const lugar = (t: any) => (t.sede ? t.sede : 'Online');
+// Qué puede hacer con cada turno desde acá (src/lib/cancelar.ts y /mi-turno).
+const acciones = (t: any) => {
+  const c = puedeCancelar({ ...t, sede: t.sede || null });
+  return {
+    // Cambiar sigue la misma anticipación que cancelar (24 h; 48 h en San José).
+    cambiar: t.estado === 'confirmada' && !!t.token_gestion && !!t.hora && !(!c.ok && c.motivo === 'menos_24h'),
+    cancelar: c.ok,
+    porque: !c.ok && c.motivo !== 'pasado' && c.motivo !== 'estado' ? motivoTexto(c.motivo, t.sede || null) : null,
+  };
+};
 
 /**
  * "Tu próximo paso": de todo lo que la paciente podría hacer, lo más urgente
@@ -170,6 +182,7 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
     </div>
   ) : (
     <>
+      <div class="mc__ok" id="cancelado-ok" role="status" hidden>Listo, cancelamos tu turno y le avisamos a Ceci. Te llega la constancia por mail.</div>
       <section class="mc__card in-bienvenida" id="bienvenida" hidden>
         <h2 class="mc__t">Tu cuenta, en tres cosas</h2>
         <ol>
@@ -220,11 +233,27 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
             </p>
             <p class="mc__meta in-turno__cuando">{cuando(t.fecha)}</p>
             <div class="mc__acciones">
+              {acciones(t).cambiar && <a class="btn btn--ghost" href={`/mi-turno?c=${t.token_gestion}`}>Cambiar día u hora</a>}
+              {acciones(t).cancelar && (
+                <button type="button" class="btn btn--ghost in-cancelar" data-cancelar={t.id}>
+                  {t.estado === 'confirmada' ? 'Cancelar turno' : 'Cancelar reserva'}
+                </button>
+              )}
+            </div>
+            {acciones(t).cancelar && (
+              <div class="in-confirma" data-confirma={t.id} hidden>
+                <p><strong>¿Cancelás {t.estado === 'confirmada' ? 'este turno' : 'esta reserva'}?</strong> El horario queda libre para otra persona y le avisamos a Ceci.{t.estado === 'confirmada' ? ' Si dejaste seña, Ceci te escribe por eso.' : ''}</p>
+                <div class="mc__acciones">
+                  <button type="button" class="btn in-si" data-si={t.id}>Sí, cancelar</button>
+                  <button type="button" class="mc__link" data-no={t.id}>No, mantenerlo</button>
+                </div>
+                <p class="in-error" role="alert" hidden></p>
+              </div>
+            )}
+            {acciones(t).porque && <p class="mc__meta in-porque">{acciones(t).porque}</p>}
+            <div class="mc__acciones in-mas">
               {t.estado === 'confirmada' && t.token_gestion && t.hora && (
-                <>
-                  <a class="btn btn--ghost" href={`/mi-turno?c=${t.token_gestion}`}>Cambiar el horario</a>
-                  <a class="mc__link" href={`/api/mi-turno-ics?c=${t.token_gestion}`}>Agregar a mi calendario</a>
-                </>
+                <a class="mc__link" href={`/api/mi-turno-ics?c=${t.token_gestion}`}>Agregar a mi calendario</a>
               )}
               <a class="mc__link" href={waTurno} target="_blank" rel="noopener">Escribirle a Ceci</a>
             </div>
@@ -352,6 +381,36 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
 </script>
 
 <script>
+  // Cancelar un turno: primero pide confirmar en la misma tarjeta (sin confirm(),
+  // que algunos navegadores bloquean), después llama a /api/cuenta/cancelar.
+  document.querySelectorAll<HTMLButtonElement>('[data-cancelar]').forEach((b) => {
+    const id = b.dataset.cancelar!;
+    const caja = document.querySelector<HTMLElement>(`[data-confirma="${id}"]`)!;
+    const err = caja.querySelector<HTMLElement>('.in-error')!;
+    b.addEventListener('click', () => { caja.hidden = false; b.hidden = true; caja.querySelector<HTMLButtonElement>('[data-si]')?.focus(); });
+    caja.querySelector('[data-no]')?.addEventListener('click', () => { caja.hidden = true; b.hidden = false; err.hidden = true; });
+    const si = caja.querySelector<HTMLButtonElement>('[data-si]')!;
+    si.addEventListener('click', async () => {
+      si.disabled = true; si.textContent = 'Cancelando…'; err.hidden = true;
+      try {
+        const res = await fetch('/api/cuenta/cancelar', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (res.ok && d.ok) { location.href = '/mi-cuenta?cancelado=1'; return; }
+        err.textContent = d.error || 'No pudimos cancelar. Probá de nuevo o escribile a Ceci.';
+      } catch {
+        err.textContent = 'Sin conexión. Probá de nuevo en un momento.';
+      }
+      err.hidden = false; si.disabled = false; si.textContent = 'Sí, cancelar';
+    });
+  });
+  const avisoCancelado = document.getElementById('cancelado-ok');
+  if (avisoCancelado && new URLSearchParams(location.search).has('cancelado')) {
+    avisoCancelado.hidden = false;
+    history.replaceState(null, '', '/mi-cuenta');
+  }
+
   // Bienvenida: la primera vez en este dispositivo (o al venir de completar sus datos).
   const b = document.getElementById('bienvenida');
   if (b) {
@@ -400,6 +459,15 @@ const otros = pasos.slice(1).filter((x) => x.id !== 'agendar' && x.id !== 'turno
   .in-ant[open] summary::after { content: '−'; }
   .in-ant .mc__card { margin-top: 0.6rem; }
   .in-bienvenida { border-color: var(--sage); border-width: 1.5px; }
+  .in-confirma { margin-top: 0.9rem; padding: 0.9rem 1rem; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--clay) 9%, var(--white)); border: 1px solid color-mix(in srgb, var(--clay) 30%, var(--white)); }
+  .in-confirma p { margin: 0; font-size: 0.92rem; line-height: 1.55; color: var(--ink-soft); }
+  .in-confirma strong { color: var(--ink); }
+  .in-confirma .mc__acciones { margin-top: 0.7rem; }
+  .in-si { background: var(--clay-deep); color: var(--white); }
+  .in-si:hover { background: var(--clay); }
+  .in-error { color: var(--clay-deep) !important; margin-top: 0.6rem !important; }
+  .in-porque { margin-top: 0.7rem; font-size: 0.85rem; }
+  .in-mas { margin-top: 0.3rem; }
   .in-bienvenida .mc__t { margin-top: 0; }
   .in-bienvenida ol { margin: 0 0 0.8rem; padding-left: 1.2rem; display: grid; gap: 0.4rem; color: var(--ink-soft); line-height: 1.55; }
   .in-bienvenida strong { color: var(--ink); }
