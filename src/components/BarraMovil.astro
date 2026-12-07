@@ -136,7 +136,8 @@ const items = [
     :global(body:has(.bm) .wa-float),
     :global(body:has(.bm) .volver) { bottom: calc(62px + 0.9rem + env(safe-area-inset-bottom, 0px)); }
     /* Reservar ya está en la barra: arriba quedan logo + menú (salvo en Mi cuenta). */
-    :global(body:has(.bm):not(:has(.mc__barra)) .nav__cta) { display: none; }
+    :global(body:has(.bm):not(:has(.mc__barra)) .nav__cta),
+    :global(body:has(.bm):not(:has(.mc__barra)) .nav__mobile .btn) { display: none; }
     /* Mi cuenta tiene su propia barra abajo: ahí manda esa, nunca dos. */
     :global(body:has(.mc__barra) .bm) { display: none; }
   }

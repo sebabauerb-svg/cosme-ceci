@@ -20,6 +20,16 @@ const links = [
 const enHome = Astro.url.pathname === '/';
 // Barra fija abajo (celular): no en Mi cuenta (tiene la suya, CuentaShell) ni en el panel.
 const conBarraMovil = !/^\/(mi-cuenta|admin)(\/|$)/.test(Astro.url.pathname);
+// Menú ☰: todo lo del menú de escritorio más las partes de la home que antes
+// estaban solo en la barra de secciones (que en celular ya no se muestra:
+// pedido de Sebas dic-2026, con la barra fija de abajo no quedan dos cintas).
+const linksMenu = [
+  { href: '/#filosofia', label: 'Filosofía' },
+  ...links.filter((l) => l.href.startsWith('/#')),
+  { href: '/#reservar', label: 'Contacto' },
+  { href: '/#preguntas', label: 'Preguntas frecuentes' },
+  ...links.filter((l) => !l.href.startsWith('/#')),
+];
 const secciones = [
   { id: 'top', label: 'Inicio' },
   { id: 'filosofia', label: 'Filosofía' },
@@ -66,7 +76,7 @@ const secciones = [
   )}
 
   <nav class="nav__mobile" id="nav-mobile" aria-label="Navegación móvil" hidden>
-    {links.map((l) => <a href={l.href}>{l.label}</a>)}
+    {linksMenu.map((l) => <a href={l.href}>{l.label}</a>)}
     <a href="/reservar" class="btn btn--primary">
       Reservar consulta
     </a>
@@ -215,6 +225,12 @@ const secciones = [
     .nav__secTrack a[aria-current='true'] { background: var(--sage); color: var(--cream); }
     /* Con la barra, el encabezado fijo es más alto: los anclajes lo descuentan. */
     :global(html:has(.nav__secciones) .section) { scroll-margin-top: 128px; }
+  }
+  /* En celular la navegación es la barra fija de abajo + el menú ☰: sin cinta de
+     secciones arriba (no dos cintas). En tablet sigue estando. */
+  @media (max-width: 640px) {
+    .nav__secciones { display: none; }
+    :global(html:has(.nav__secciones) .section) { scroll-margin-top: 88px; }
   }
 </style>
 
