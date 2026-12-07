@@ -45,11 +45,30 @@ async function resumen(sql: any) {
       from newsletter_suscriptores
   `) as any[];
   const envios = (await sql`
-    select id, asunto, entradas, total, enviados, created_at, terminado_at
-      from newsletter_envios order by created_at desc limit 8
+    select id, asunto, entradas, total, enviados, created_at, terminado_at, web_slug, programado_slug,
+           coalesce(intro, '') <> '' as con_texto
+      from newsletter_envios order by created_at desc limit 12
   `) as any[];
   return { ...c, envios, cupoHoy: await cupoHoy(sql), tope: topeDiario() };
 }
+
+/** Fecha (Uruguay) de un timestamp, como AAAA-MM-DD. */
+const fechaUY = (t: string | Date) => new Date(new Date(t).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+
+/**
+ * Publica el texto de un newsletter como novedad del blog (commit a GitHub, el
+ * deploy la muestra en 1 o 2 minutos). Sin `newsletter: true`: ya salió por
+ * mail, el envío automático no la tiene que repetir. Devuelve la dirección.
+ */
+async function publicarEnWeb(o: { slug: string; asunto: string; intro: string; cabecera: string; fecha: string }) {
+  await guardarEntrada(
+    { slug: o.slug, titulo: o.asunto, descripcion: resumenDe(o.intro), fecha: o.fecha, autora: 'Ceci', tipo: 'novedad', publicado: true, cuerpo: o.intro, imagen: o.cabecera || undefined },
+    null,
+    `Novedades: nueva «${o.asunto}» (desde el newsletter, panel)`,
+  );
+}
+
+const NO_SE_PUBLICO = 'No se pudo publicar en la web. Probá de nuevo en un rato; si sigue, avisale a Sebas.';
 
 // GET /api/admin/newsletter → números de la lista, envíos anteriores y novedades publicadas.
 export const GET: APIRoute = async ({ cookies }) => {
@@ -70,6 +89,8 @@ export const GET: APIRoute = async ({ cookies }) => {
       programadoActivo: programadoActivo(),
       // Se puede publicar el texto también como nota del blog (usa el mismo acceso a GitHub que Novedades).
       publicarWeb: githubConfigurado(),
+      // Versión del sitio: si el panel abierto es más viejo, se le pide a Ceci que recargue.
+      version: process.env.VERCEL_GIT_COMMIT_SHA || 'local',
       ...(await resumen(sql)),
     });
   } catch (e) {
@@ -84,6 +105,8 @@ export const GET: APIRoute = async ({ cookies }) => {
 //   { accion: 'prueba', entradas, asunto, intro, para }  → manda solo a `para`
 //   { accion: 'enviar', entradas, asunto, intro }        → crea el envío y manda la tanda de hoy
 //   { accion: 'continuar', envioId }                     → manda la tanda de hoy de un envío a medias
+//   { accion: 'verEnvio', envioId }                      → { html } del mail tal como salió
+//   { accion: 'publicar', envioId }                      → publica en la web el texto de un envío ya mandado
 export const POST: APIRoute = async ({ request, cookies }) => {
   if (!isAdmin(cookies)) return json({ ok: false, error: 'No autorizado' }, 401);
   let b: any;
@@ -104,6 +127,37 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       if (!uuidOk(b?.envioId)) return json({ ok: false, error: 'Envío inválido' }, 400);
       const r = await enviarTanda(sql, b.envioId, base);
       return json({ ok: true, ...r, ...(await resumen(sql)) });
+    }
+
+    if (accion === 'verEnvio' || accion === 'publicar') {
+      if (!uuidOk(b?.envioId)) return json({ ok: false, error: 'Envío inválido' }, 400);
+      const env = ((await sql`select * from newsletter_envios where id = ${b.envioId}`) as any[])[0];
+      if (!env) return json({ ok: false, error: 'Ese envío ya no existe.' }, 404);
+      const slugsEnv: string[] = env.entradas || [];
+      const fotosEnv = leerFotos(env.fotos, slugsEnv);
+
+      if (accion === 'verEnvio') {
+        const todas = await entradasPublicadas();
+        const ents = slugsEnv.map((s) => todas.find((e) => e.slug === s)).filter((e): e is EntradaNl => !!e);
+        return json({ ok: true, html: htmlNewsletter({ intro: env.intro, entradas: ents, base, linkBaja: `${base}/newsletter/baja?prueba=1`, fotos: fotosEnv, baseImg: new URL(request.url).origin, webSlug: env.web_slug }) });
+      }
+
+      // Publicar en la web un envío que salió solo por mail.
+      if (env.web_slug) return json({ ok: false, error: 'Ese newsletter ya está publicado en la web.' }, 409);
+      if (!(env.intro || '').trim()) return json({ ok: false, error: 'Ese envío no tiene texto propio para publicar.' }, 400);
+      if (!githubConfigurado()) return json({ ok: false, error: 'La publicación en la web no está conectada (falta GITHUB_TOKEN).' }, 503);
+      const fecha = fechaUY(env.created_at);
+      try {
+        const slug = await slugLibre(env.asunto, fecha);
+        if (!slug) return json({ ok: false, error: 'Ya hay demasiadas notas con ese título en la web.' }, 409);
+        await publicarEnWeb({ slug, asunto: env.asunto, intro: env.intro, cabecera: fotosEnv.cabecera, fecha });
+        await sql`update newsletter_envios set web_slug = ${slug} where id = ${env.id}`;
+        console.log('newsletter: envío publicado en la web', env.id, slug);
+        return json({ ok: true, webSlug: slug, ...(await resumen(sql)) });
+      } catch (e) {
+        console.error('newsletter: no se pudo publicar en la web:', e instanceof Error ? e.message : e);
+        return json({ ok: false, error: NO_SE_PUBLICO }, 502);
+      }
     }
 
     // Armado del mail: el texto de Ceci y, opcional, hasta 3 novedades ya publicadas, en el orden elegido.
@@ -129,6 +183,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       const para = normalizarEmail(b?.para);
       if (!para) return json({ ok: false, error: 'Revisá el email de la prueba.' }, 400);
       await enviarPrueba({ to: para, asunto, intro, entradas, base, fotos });
+      console.log('newsletter: prueba enviada (no se publica ni va a la lista)');
       return json({ ok: true });
     }
 
@@ -139,7 +194,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       // "Publicarlo también en la web": el mismo texto queda como novedad del blog y el mail lleva su link.
       const publicarWeb = b?.publicarWeb === true && !!intro && githubConfigurado();
       const fecha = hoyUY();
-      const noSePublico = () => json({ ok: false, error: 'No se pudo publicar en la web, así que el mail no salió. Probá de nuevo, o destildá "Publicarlo también en la web" para mandarlo igual.' }, 502);
+      const noSePublico = () => json({ ok: false, error: 'No se pudo publicar en la web, así que el mail no salió. Probá de nuevo, o destildá "Publicarlo también en la web" para mandarlo igual (después lo podés publicar desde Enviados).' }, 502);
       let webSlug: string | null = null;
       if (publicarWeb) {
         try {
@@ -159,12 +214,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 
       if (webSlug) {
         try {
-          await guardarEntrada(
-            // Sin `newsletter: true`: este texto ya sale ahora por mail, el envío automático no lo tiene que repetir.
-            { slug: webSlug, titulo: asunto, descripcion: resumenDe(intro), fecha, autora: 'Ceci', tipo: 'novedad', publicado: true, cuerpo: intro, imagen: fotos.cabecera },
-            null,
-            `Novedades: nueva «${asunto}» (desde el newsletter, panel)`,
-          );
+          await publicarEnWeb({ slug: webSlug, asunto, intro, cabecera: fotos.cabecera, fecha });
         } catch (e) {
           // Si la nota no se pudo publicar, no sale el mail: así no queda un link roto.
           await sql`delete from newsletter_envios where id = ${env.id}`;
@@ -174,6 +224,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       }
 
       const r = await enviarTanda(sql, env.id, base);
+      console.log('newsletter: envío', env.id, 'mandados', r.enviados, webSlug ? `publicado en la web: ${webSlug}` : 'solo por mail');
       return json({ ok: true, envioId: env.id, webSlug, ...r, ...(await resumen(sql)) });
     }
 

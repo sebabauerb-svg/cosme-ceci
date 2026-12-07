@@ -139,6 +139,8 @@ if (authed) {
     else gruposPrecios.push({ grupo: it.grupo, items: [it] });
   }
 }
+// Versión del sitio con la que se armó esta página: el newsletter la compara con la del servidor.
+const versionPanel = process.env.VERCEL_GIT_COMMIT_SHA || 'local';
 ---
 
 <Base title="Panel de Ceci" path="/admin">
@@ -561,12 +563,26 @@ if (authed) {
             <div id="nv-lista"><p class="ag-vacia">Cargando…</p></div>
           </section>
 
-          <section class="card" data-tab="newsletter">
-            <h2>Newsletter</h2>
-            <p class="muted">Escribí un mail para quienes pidieron recibirlo y, si querés, sumale novedades que ya están en la web. Les llega a todas las personas suscriptas que no se dieron de baja.</p>
+          <section class="card" data-tab="newsletter" data-version={versionPanel}>
+            <div class="nl-cabeza">
+              <div>
+                <h2>Newsletter</h2>
+                <p class="muted">Mails para quienes pidieron recibirlos. Lo que mandás puede quedar también publicado en la web, como novedad del blog.</p>
+              </div>
+              <button type="button" class="btn btn--primary" id="nl-nuevo" hidden>Escribir un newsletter nuevo</button>
+            </div>
+            <div id="nl-version" class="nl-version" role="alert" hidden>
+              <span>Hay una versión nueva del panel. Recargá la página para usarla (si no, algunas opciones pueden no aparecer).</span>
+              <button type="button" class="btn btn--ghost btn--sm" id="nl-recargar">Recargar ahora</button>
+            </div>
             <div id="nl-resumen" class="nl-resumen"><p class="ag-vacia">Cargando…</p></div>
+            <div id="nl-ok" class="nl-ok" role="status" tabindex="-1" hidden></div>
 
             <form id="nl-form" class="nl-form" hidden>
+              <div class="nl-form__cab">
+                <h3>Nuevo newsletter</h3>
+                <button type="button" class="btn btn--ghost btn--sm" id="nl-cerrar">Cerrar sin enviar</button>
+              </div>
               <fieldset class="nl-paso">
                 <legend>1. Escribí el mail</legend>
                 <div class="nl-foto-campo">
@@ -610,17 +626,21 @@ if (authed) {
                   </label>
                   <button type="button" class="btn btn--ghost" id="nl-probar">Mandar prueba</button>
                 </div>
-                <div class="nv-acciones">
-                  <button type="button" class="btn btn--primary" id="nl-enviar" disabled>Enviar</button>
-                  <span id="nl-msg" class="guardar__msg" role="status"></span>
+                <p class="nv-ayuda nl-prueba__nota">La prueba te llega solo a vos: no se publica en la web ni les llega a las suscriptas.</p>
+                <div class="nl-envio">
+                  <p id="nl-destino" class="nl-destino"></p>
+                  <div class="nv-acciones">
+                    <button type="button" class="btn btn--primary" id="nl-enviar" disabled>Enviar</button>
+                    <span id="nl-msg" class="guardar__msg" role="status"></span>
+                  </div>
                 </div>
-                <div id="nl-ok" class="nl-ok" role="status" tabindex="-1" hidden></div>
               </fieldset>
               <iframe id="nl-vista" class="nl-vista" title="Vista previa del mail" sandbox="allow-same-origin" hidden></iframe>
             </form>
 
-            <div id="nl-programados"></div>
             <div id="nl-envios"></div>
+            <iframe id="nl-vista-envio" class="nl-vista" title="Mail enviado" sandbox="allow-same-origin" hidden></iframe>
+            <div id="nl-programados"></div>
 
             <details class="sus" id="sus">
               <summary><h3>Suscripciones</h3><span class="nv-ayuda">Ver la lista, buscar y descargar</span></summary>
@@ -2830,9 +2850,9 @@ if (authed) {
     const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
     type Entrada = { slug: string; titulo: string; descripcion: string; tipo: string; fecha: string; borrador?: boolean };
-    type Envio = { id: string; asunto: string; total: number; enviados: number; created_at: string; terminado_at: string | null };
+    type Envio = { id: string; asunto: string; total: number; enviados: number; created_at: string; terminado_at: string | null; web_slug?: string | null; programado_slug?: string | null; con_texto?: boolean };
     type Foto = { id: string; etiqueta: string; miniatura: string };
-    type Datos = { resend: boolean; pruebaA: string; entradas: Entrada[]; confirmados: number; pendientes: number; bajas: number; cupoHoy: number; tope: number; envios: Envio[]; galeria: Foto[]; cabeceraPorDefecto: string; programados?: { slug: string; titulo: string; fecha: string }[]; programadoActivo?: boolean; publicarWeb?: boolean };
+    type Datos = { resend: boolean; pruebaA: string; entradas: Entrada[]; confirmados: number; pendientes: number; bajas: number; cupoHoy: number; tope: number; envios: Envio[]; galeria: Foto[]; cabeceraPorDefecto: string; programados?: { slug: string; titulo: string; fecha: string }[]; programadoActivo?: boolean; publicarWeb?: boolean; version?: string };
     let datos: Datos | null = null;
     let elegidas: string[] = [];
     // Fotos del mail: la de arriba (siempre una) y, opcional, una por novedad.
@@ -2889,8 +2909,8 @@ if (authed) {
         <div class="nl-cifras">
           <span><strong>${d.confirmados}</strong> ${d.confirmados === 1 ? 'persona suscripta' : 'personas suscriptas'}</span>
           <span><strong>${d.bajas}</strong> ${d.bajas === 1 ? 'baja' : 'bajas'}</span>
+          <span><strong>${d.cupoHoy}</strong> mails disponibles hoy</span>
         </div>
-        <p class="nv-ayuda">Hoy se pueden mandar ${plural(d.cupoHoy, 'mail', 'mails')} más del newsletter (tope diario: ${d.tope}, así queda lugar para los avisos de turnos).</p>
         ${d.resend ? '' : '<p class="login__err">Los mails todavía no están conectados (falta RESEND_API_KEY en Vercel). Podés armar el mail y verlo, pero no mandarlo.</p>'}`;
       btnEnviar.textContent = d.confirmados ? `Enviar a ${plural(d.confirmados, 'persona', 'personas')}` : 'Enviar (todavía no hay nadie suscripto)';
       actualizarBotones();
@@ -2931,25 +2951,59 @@ if (authed) {
         </div>`).join('');
     }
 
+    /**
+     * Enviados: lo primero que se ve al entrar. Cada uno dice a cuántas personas
+     * llegó y si está en la web (con link) o solo salió por mail (con el botón
+     * para publicarlo).
+     */
     function pintarEnvios() {
       pintarProgramados();
       const env = datos!.envios;
-      if (!env.length) { enviosEl.innerHTML = ''; return; }
-      enviosEl.innerHTML = '<h3 class="nl-hist">Envíos anteriores</h3>' + env.map((e) => {
+      if (!env.length) {
+        enviosEl.innerHTML = '<h3 class="nl-hist">Enviados</h3><p class="ag-vacia">Todavía no mandaste ningún newsletter.</p>';
+        return;
+      }
+      enviosEl.innerHTML = '<h3 class="nl-hist">Enviados</h3>' + env.map((e) => {
         const falta = e.total - e.enviados;
-        return `<div class="nv-item">
+        const estado = e.terminado_at
+          ? `<span class="nv-estado is-pub">Enviado a ${plural(e.enviados, 'persona', 'personas')}</span>`
+          : `<span class="nv-estado">${e.enviados} de ${e.total} enviados</span>`;
+        const web = e.web_slug
+          ? `<a class="nl-chip nl-chip--web" href="/blog/${encodeURIComponent(e.web_slug)}" target="_blank" rel="noopener">En la web ↗</a>`
+          : e.programado_slug ? '' : '<span class="nl-chip">Solo por mail</span>';
+        const auto = e.programado_slug ? '<span class="nl-chip">Automático</span>' : '';
+        const acciones = [
+          `<button type="button" class="btn btn--ghost btn--sm" data-ver="${esc(e.id)}">Ver el mail</button>`,
+          !e.web_slug && !e.programado_slug && e.con_texto && datos!.publicarWeb
+            ? `<button type="button" class="btn btn--ghost btn--sm" data-publicar="${esc(e.id)}">Publicar en la web</button>` : '',
+          !e.terminado_at && falta > 0 ? `<button type="button" class="btn btn--ghost btn--sm" data-continuar="${esc(e.id)}">Continuar envío</button>` : '',
+        ].join('');
+        return `<div class="nv-item nl-env" data-envio="${esc(e.id)}">
           <div class="nv-item__txt">
             <span class="nv-item__meta">${fmt(e.created_at)}</span>
             <strong class="nv-item__tit">${esc(e.asunto)}</strong>
-            <span class="nv-estado ${e.terminado_at ? 'is-pub' : ''}">${e.terminado_at ? `Enviado a ${plural(e.enviados, 'persona', 'personas')}` : `${e.enviados} de ${e.total} enviados`}</span>
+            <span class="nl-chips">${estado}${web}${auto}</span>
           </div>
-          ${!e.terminado_at && falta > 0 ? `<div class="nv-item__acc"><button type="button" class="btn btn--ghost btn--sm" data-continuar="${esc(e.id)}">Continuar envío</button></div>` : ''}
+          <div class="nv-item__acc">${acciones}</div>
         </div>`;
       }).join('');
     }
 
     const faltaEl = document.getElementById('nl-falta')!;
     const okEl = document.getElementById('nl-ok')!;
+    const destinoEl = document.getElementById('nl-destino')!;
+    const btnNuevo = document.getElementById('nl-nuevo') as HTMLButtonElement;
+    const vistaEnvio = document.getElementById('nl-vista-envio') as HTMLIFrameElement;
+
+    /** El formulario se abre con "Escribir un newsletter nuevo"; al entrar se ven los enviados. */
+    function abrirForm(abrir: boolean) {
+      form!.hidden = !abrir;
+      btnNuevo.hidden = abrir;
+      if (abrir) { okEl.hidden = true; form!.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }
+    btnNuevo.addEventListener('click', () => abrirForm(true));
+    document.getElementById('nl-cerrar')!.addEventListener('click', () => abrirForm(false));
+    document.getElementById('nl-recargar')!.addEventListener('click', () => location.reload());
 
     function actualizarBotones() {
       const d = datos;
@@ -2970,6 +3024,11 @@ if (authed) {
         : '';
       faltaEl.textContent = falta;
       faltaEl.hidden = !falta;
+      // Qué va a pasar al enviar, dicho antes de tocar el botón.
+      const web = cuerpo().publicarWeb && !sinTexto;
+      destinoEl.innerHTML = listo && d
+        ? `Al enviar: le llega a <strong>${plural(d.confirmados, 'persona suscripta', 'personas suscriptas')}</strong>${web ? ' y <strong>se publica en la web</strong> como novedad del blog' : ' (no se publica en la web)'}.`
+        : '';
       // Con 3 elegidas, las demás quedan bloqueadas.
       listaEl.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((c) => { c.disabled = !c.checked && n >= 3; });
     }
@@ -3034,8 +3093,13 @@ if (authed) {
     });
 
     /** Recuadro bien visible con el resultado (pedido de Ceci: que quede claro que salió). */
-    function mostrarOk(t: string) {
+    function mostrarOk(t: string, link?: { href: string; txt: string }) {
       okEl.textContent = t;
+      if (link) {
+        const a = document.createElement('a');
+        a.href = link.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = link.txt;
+        okEl.append(' ', a);
+      }
       okEl.hidden = false;
       okEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
@@ -3045,9 +3109,10 @@ if (authed) {
       pintarResumen(); pintarEnvios();
       msg.textContent = '';
       mostrarOk((d.faltan > 0
-        ? `Se envió el newsletter a ${plural(d.enviados, 'persona', 'personas')}. Faltan ${d.faltan}: se terminó el cupo de hoy. Mañana tocá "Continuar envío" en Envíos anteriores.`
+        ? `Se envió el newsletter a ${plural(d.enviados, 'persona', 'personas')}. Faltan ${d.faltan}: se terminó el cupo de hoy. Mañana tocá "Continuar envío" en Enviados.`
         : `¡Listo! Se envió el newsletter a ${plural(d.hechos, 'persona', 'personas')}.`)
-        + (d.webSlug ? ' También quedó publicado en la web: aparece en el blog en 1 o 2 minutos.' : ''));
+        + (d.webSlug ? ' También quedó publicado en la web (aparece en 1 o 2 minutos):' : ''),
+        d.webSlug ? { href: `/blog/${encodeURIComponent(d.webSlug)}`, txt: 'ver la nota' } : undefined);
     }
 
     // Confirmación en dos toques (sin confirm(), que algunos navegadores bloquean):
@@ -3057,18 +3122,22 @@ if (authed) {
       const n = datos!.confirmados;
       if (!armadoEnviar) {
         btnEnviar.textContent = 'Tocá de nuevo para enviar';
-        msg.textContent = `Se manda "${campo('asunto').value}" a ${plural(n, 'persona', 'personas')}. No se puede deshacer.`;
+        msg.textContent = `Se manda "${campo('asunto').value}" a ${plural(n, 'persona', 'personas')}${cuerpo().publicarWeb && campo('intro').value.trim() ? ' y se publica en la web' : ''}. No se puede deshacer.`;
         armadoEnviar = setTimeout(() => { armadoEnviar = null; msg.textContent = ''; pintarResumen(); }, 6000);
         return;
       }
       clearTimeout(armadoEnviar); armadoEnviar = null;
       btnEnviar.disabled = true; msg.textContent = 'Enviando…';
       try {
-        avisarResultado(await api({ accion: 'enviar', ...cuerpo() }));
+        const d = await api({ accion: 'enviar', ...cuerpo() });
         elegidas = []; asuntoTocado = false; fotosEnt = {}; cabecera = datos!.cabeceraPorDefecto;
         campo('asunto').value = ''; campo('intro').value = ''; pintarAsi();
         vista.hidden = true;
         pintarEntradas(); pintarFotos();
+        // Se cierra el formulario y queda a la vista el recuadro y el envío nuevo arriba de Enviados.
+        abrirForm(false);
+        avisarResultado(d);
+        enviosEl.querySelector('.nl-env')?.classList.add('is-nuevo');
       } catch (err) {
         pintarResumen(); // vuelve el texto del botón (quedaba en "Tocá de nuevo para enviar")
         msg.textContent = (err as Error).message;
@@ -3094,12 +3163,47 @@ if (authed) {
       pintarAsi(); actualizarBotones();
     });
 
+    // Publicar en dos toques (igual que Enviar): el primero avisa, el segundo publica.
+    let armadoPublicar: { id: string; t: ReturnType<typeof setTimeout> } | null = null;
     enviosEl.addEventListener('click', async (ev) => {
-      const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-continuar]');
+      const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
       if (!btn) return;
-      btn.disabled = true; btn.textContent = 'Enviando…';
-      try { avisarResultado(await api({ accion: 'continuar', envioId: btn.dataset.continuar })); }
-      catch (err) { avisoError((err as Error).message); btn.disabled = false; btn.textContent = 'Continuar envío'; }
+      if (btn.dataset.continuar) {
+        btn.disabled = true; btn.textContent = 'Enviando…';
+        try { avisarResultado(await api({ accion: 'continuar', envioId: btn.dataset.continuar })); }
+        catch (err) { avisoError((err as Error).message); btn.disabled = false; btn.textContent = 'Continuar envío'; }
+        return;
+      }
+      if (btn.dataset.ver) {
+        btn.disabled = true;
+        try {
+          const d = await api({ accion: 'verEnvio', envioId: btn.dataset.ver });
+          vistaEnvio.srcdoc = d.html;
+          vistaEnvio.hidden = false;
+          // El mail se muestra justo debajo del envío elegido.
+          btn.closest('.nl-env')!.after(vistaEnvio);
+          vistaEnvio.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (err) { avisoError((err as Error).message); }
+        btn.disabled = false;
+        return;
+      }
+      if (btn.dataset.publicar) {
+        const id = btn.dataset.publicar;
+        if (armadoPublicar?.id !== id) {
+          if (armadoPublicar) clearTimeout(armadoPublicar.t);
+          btn.textContent = 'Tocá de nuevo para publicar';
+          armadoPublicar = { id, t: setTimeout(() => { armadoPublicar = null; btn.textContent = 'Publicar en la web'; }, 6000) };
+          return;
+        }
+        clearTimeout(armadoPublicar.t); armadoPublicar = null;
+        btn.disabled = true; btn.textContent = 'Publicando…';
+        try {
+          const d = await api({ accion: 'publicar', envioId: id });
+          datos = { ...datos!, ...d };
+          pintarEnvios();
+          mostrarOk('Listo: quedó publicado en la web. Aparece en el blog en 1 o 2 minutos:', { href: `/blog/${encodeURIComponent(d.webSlug)}`, txt: 'ver la nota' });
+        } catch (err) { avisoError((err as Error).message); btn.disabled = false; btn.textContent = 'Publicar en la web'; }
+      }
     });
 
     async function cargar() {
@@ -3109,7 +3213,11 @@ if (authed) {
         campo('para').value = datos!.pruebaA;
         cabecera = datos!.cabeceraPorDefecto;
         pintarResumen(); pintarEntradas(); pintarEnvios(); pintarFotos();
-        form!.hidden = false;
+        // Al entrar se ven los enviados; el formulario se abre con el botón.
+        abrirForm(false);
+        // Si el panel abierto es de una versión anterior del sitio, se pide recargar.
+        const vPagina = (document.querySelector('[data-tab="newsletter"]') as HTMLElement).dataset.version;
+        document.getElementById('nl-version')!.hidden = !datos!.version || !vPagina || datos!.version === vPagina;
       } catch (err) {
         resumenEl!.innerHTML = `<p class="ag-vacia">${esc((err as Error).message)}</p>`;
       }
@@ -3829,6 +3937,28 @@ if (authed) {
   .nl-cifras { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; font-size: 0.92rem; color: var(--ink-soft); margin-bottom: 0.4rem; }
   .nl-cifras strong { color: var(--ink); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
   .nl-form { display: grid; gap: 1.2rem; margin: 1.4rem 0 1.8rem; }
+  .nl-form[hidden] { display: none; }
+  .nl-form__cab { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .nl-form__cab h3 { margin: 0; font-size: 1.2rem; }
+  .nl-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem 1.5rem; flex-wrap: wrap; }
+  .nl-cabeza h2 { margin-bottom: 0.3rem; }
+  .nl-cabeza .muted { margin: 0; max-width: 46ch; }
+  .nl-cabeza .btn { flex-shrink: 0; }
+  .nl-cabeza .btn[hidden] { display: none; }
+  .nl-version { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem 1rem; flex-wrap: wrap; margin-top: 1rem; padding: 0.75rem 1rem; border: 1px solid var(--clay); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--clay) 12%, var(--white)); color: var(--ink); font-size: 0.92rem; }
+  .nl-version[hidden] { display: none; }
+  .nl-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.3rem; }
+  .nl-chip { display: inline-block; font-size: 0.76rem; font-weight: 600; padding: 0.15rem 0.55rem; border-radius: 999px; background: var(--cream-deep); color: var(--ink-soft); text-decoration: none; }
+  a.nl-chip--web { background: color-mix(in srgb, var(--sage) 18%, var(--white)); color: var(--sage-deep); }
+  a.nl-chip--web:hover { text-decoration: underline; }
+  .nl-env { flex-wrap: wrap; }
+  .nl-env .nv-item__txt { flex: 1 1 18rem; min-width: 0; }
+  .nl-env .nv-item__acc { flex-shrink: 1; }
+  .nl-env.is-nuevo { background: color-mix(in srgb, var(--sage) 8%, transparent); border-radius: var(--radius-sm); padding-inline: 0.6rem; }
+  .nl-destino { margin: 0 0 0.5rem; font-size: 0.92rem; color: var(--ink); }
+  .nl-destino:empty { display: none; }
+  .nl-prueba__nota { margin: -0.4rem 0 0.2rem; }
+  .nl-ok a { color: var(--sage-deep); }
   .nl-form[hidden] { display: none; }
   .nl-paso { display: grid; gap: 0.9rem; border: 0; margin: 0; padding: 1.2rem; background: var(--cream-deep); border-radius: var(--radius); min-width: 0; }
   .nl-paso legend { float: left; width: 100%; padding: 0; font-family: var(--font-serif); font-size: 1.1rem; color: var(--ink); }
