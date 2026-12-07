@@ -7,7 +7,7 @@ import {
   guardarEntrada,
   leerEntrada,
   listarEntradas,
-  slugDe,
+  slugLibre,
   slugValido,
   type Entrada,
   type Tipo,
@@ -99,12 +99,9 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       newsletter = actual.entrada.newsletter;
     } else {
       // La dirección sale del título; si ya existe, se numera (-2, -3…).
-      const base = slugDe(titulo) || `novedad-${fecha}`;
-      slug = base;
-      for (let n = 2; await leerEntrada(slug); n++) {
-        if (n > 20) return json({ ok: false, error: 'Ya hay demasiadas entradas con ese título' }, 409);
-        slug = `${base}-${n}`;
-      }
+      const libre = await slugLibre(titulo, fecha);
+      if (!libre) return json({ ok: false, error: 'Ya hay demasiadas entradas con ese título' }, 409);
+      slug = libre;
     }
 
     const imagen = fotoValida(b?.imagen) ? b.imagen : undefined;

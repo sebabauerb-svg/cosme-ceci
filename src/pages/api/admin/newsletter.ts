@@ -18,6 +18,15 @@ import {
   type EntradaNl,
 } from '../../../lib/newsletter';
 import { GALERIA, CABECERA_POR_DEFECTO, rutaFoto } from '../../../data/galeria-newsletter';
+import { githubConfigurado, guardarEntrada, slugLibre } from '../../../lib/novedades';
+import { hoyUY } from '../../../lib/blog';
+
+/** Resumen corto para la nota del blog: el comienzo del texto, sin marcas, cortado en una palabra. */
+function resumenDe(t: string) {
+  const s = t.replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
+  if (s.length <= 200) return s;
+  return s.slice(0, 200).replace(/\s+\S*$/, '') + '…';
+}
 
 export const prerender = false;
 
@@ -59,6 +68,8 @@ export const GET: APIRoute = async ({ cookies }) => {
       // Entradas que van a salir solas por mail el día de su fecha.
       programados: await programadosFuturos(),
       programadoActivo: programadoActivo(),
+      // Se puede publicar el texto también como nota del blog (usa el mismo acceso a GitHub que Novedades).
+      publicarWeb: githubConfigurado(),
       ...(await resumen(sql)),
     });
   } catch (e) {
@@ -124,13 +135,46 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     if (accion === 'enviar') {
       const [{ n }] = (await sql`select count(*)::int as n from newsletter_suscriptores where estado = 'confirmado'`) as any[];
       if (!n) return json({ ok: false, error: 'Todavía no hay nadie suscripto.' }, 400);
+
+      // "Publicarlo también en la web": el mismo texto queda como novedad del blog y el mail lleva su link.
+      const publicarWeb = b?.publicarWeb === true && !!intro && githubConfigurado();
+      const fecha = hoyUY();
+      const noSePublico = () => json({ ok: false, error: 'No se pudo publicar en la web, así que el mail no salió. Probá de nuevo, o destildá "Publicarlo también en la web" para mandarlo igual.' }, 502);
+      let webSlug: string | null = null;
+      if (publicarWeb) {
+        try {
+          webSlug = await slugLibre(asunto, fecha);
+        } catch (e) {
+          console.error('newsletter: no se pudo revisar la web:', e instanceof Error ? e.message : e);
+          return noSePublico();
+        }
+        if (!webSlug) return json({ ok: false, error: 'Ya hay demasiadas notas con ese título en la web. Cambiá el asunto.' }, 409);
+      }
+
       const [env] = (await sql`
-        insert into newsletter_envios (asunto, intro, entradas, total, fotos)
-        values (${asunto}, ${intro || null}, ${entradas.map((e) => e.slug)}, ${n}, ${JSON.stringify(fotos)}::jsonb)
+        insert into newsletter_envios (asunto, intro, entradas, total, fotos, web_slug)
+        values (${asunto}, ${intro || null}, ${entradas.map((e) => e.slug)}, ${n}, ${JSON.stringify(fotos)}::jsonb, ${webSlug})
         returning id
       `) as any[];
+
+      if (webSlug) {
+        try {
+          await guardarEntrada(
+            // Sin `newsletter: true`: este texto ya sale ahora por mail, el envío automático no lo tiene que repetir.
+            { slug: webSlug, titulo: asunto, descripcion: resumenDe(intro), fecha, autora: 'Ceci', tipo: 'novedad', publicado: true, cuerpo: intro, imagen: fotos.cabecera },
+            null,
+            `Novedades: nueva «${asunto}» (desde el newsletter, panel)`,
+          );
+        } catch (e) {
+          // Si la nota no se pudo publicar, no sale el mail: así no queda un link roto.
+          await sql`delete from newsletter_envios where id = ${env.id}`;
+          console.error('newsletter: no se pudo publicar en la web:', e instanceof Error ? e.message : e);
+          return noSePublico();
+        }
+      }
+
       const r = await enviarTanda(sql, env.id, base);
-      return json({ ok: true, envioId: env.id, ...r, ...(await resumen(sql)) });
+      return json({ ok: true, envioId: env.id, webSlug, ...r, ...(await resumen(sql)) });
     }
 
     return json({ ok: false, error: 'Acción inválida' }, 400);

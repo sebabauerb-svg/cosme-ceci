@@ -137,6 +137,17 @@ export function slugDe(titulo: string): string {
 
 export const slugValido = (s: unknown): s is string => typeof s === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s);
 
+/** Dirección libre para una entrada nueva: sale del título; si ya existe, se numera (-2, -3…). */
+export async function slugLibre(titulo: string, fecha: string): Promise<string | null> {
+  const base = slugDe(titulo) || `novedad-${fecha}`;
+  let slug = base;
+  for (let n = 2; await leerEntrada(slug); n++) {
+    if (n > 20) return null;
+    slug = `${base}-${n}`;
+  }
+  return slug;
+}
+
 // ---------- Lectura / escritura ----------
 
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');

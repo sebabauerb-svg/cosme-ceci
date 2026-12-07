@@ -22,6 +22,8 @@ export type DatosMail = {
   /** Texto corto que la bandeja muestra al lado del asunto. */
   preheader?: string | null;
   intro?: string | null;
+  /** Link a la nota del blog con este mismo texto (cuando se publicó también en la web). */
+  enlaceWeb?: string | null;
   entradas: EntradaMail[];
   /** Foto de cabecera (URL absoluta). Siempre va una. */
   cabecera: string;
@@ -145,7 +147,9 @@ export function renderNewsletter(o: DatosMail): string {
     .join('');
   return marcoMail(
     o,
-    `${o.intro ? `<tr><td class="px" style="padding:22px 40px 6px">${parrafos(o.intro, INTRO)}</td></tr>` : ''}
+    `${o.intro ? `<tr><td class="px" style="padding:22px 40px 6px">${parrafos(o.intro, INTRO)}${
+      o.enlaceWeb ? `<p style="margin:0 0 18px"><a href="${esc(o.enlaceWeb)}" style="font-family:${SANS};font-size:15px;font-weight:600;color:${C.clayDeep};text-decoration:none">Leerlo también en la web &rarr;</a></p>` : ''
+    }</td></tr>` : ''}
   <tr><td class="px" style="padding:${o.intro ? '0' : '16px'} 40px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${items}</table></td></tr>`,
     `Este contenido es informativo y no reemplaza una consulta. Si querés saber qué le sirve a tu piel, <a href="${esc(o.base)}/reservar" style="color:${C.sageDeep};font-weight:600">reservá tu consulta</a>.`
   );

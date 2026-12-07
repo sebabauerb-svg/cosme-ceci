@@ -587,6 +587,10 @@ if (authed) {
                   <span class="nv-campo">Así se ve en el mail</span>
                   <div id="nl-asi-txt" class="nl-asi__txt"></div>
                 </div>
+                <label id="nl-web" class="nl-web" hidden>
+                  <input type="checkbox" name="publicarWeb" checked />
+                  <span><strong>Publicarlo también en la web</strong> <span class="nv-ayuda">(queda como novedad del blog, con el asunto como título y la foto de arriba; el mail lleva el link)</span></span>
+                </label>
                 <p class="nv-aviso">Sin prometer curas ni resultados garantizados, sin cifras sin fuente, sin precios de tratamientos.</p>
               </fieldset>
               <fieldset class="nl-paso">
@@ -2828,7 +2832,7 @@ if (authed) {
     type Entrada = { slug: string; titulo: string; descripcion: string; tipo: string; fecha: string; borrador?: boolean };
     type Envio = { id: string; asunto: string; total: number; enviados: number; created_at: string; terminado_at: string | null };
     type Foto = { id: string; etiqueta: string; miniatura: string };
-    type Datos = { resend: boolean; pruebaA: string; entradas: Entrada[]; confirmados: number; pendientes: number; bajas: number; cupoHoy: number; tope: number; envios: Envio[]; galeria: Foto[]; cabeceraPorDefecto: string; programados?: { slug: string; titulo: string; fecha: string }[]; programadoActivo?: boolean };
+    type Datos = { resend: boolean; pruebaA: string; entradas: Entrada[]; confirmados: number; pendientes: number; bajas: number; cupoHoy: number; tope: number; envios: Envio[]; galeria: Foto[]; cabeceraPorDefecto: string; programados?: { slug: string; titulo: string; fecha: string }[]; programadoActivo?: boolean; publicarWeb?: boolean };
     let datos: Datos | null = null;
     let elegidas: string[] = [];
     // Fotos del mail: la de arriba (siempre una) y, opcional, una por novedad.
@@ -2971,6 +2975,7 @@ if (authed) {
     }
 
     const cuerpo = () => ({
+      publicarWeb: !!datos?.publicarWeb && (form.elements.namedItem('publicarWeb') as HTMLInputElement).checked,
       entradas: elegidas,
       asunto: campo('asunto').value,
       intro: campo('intro').value,
@@ -2999,6 +3004,7 @@ if (authed) {
     function pintarAsi() {
       const t = campo('intro').value.trim();
       asiEl.hidden = !t;
+      document.getElementById('nl-web')!.hidden = !t || !datos?.publicarWeb;
       asiTxt.innerHTML = t.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
         .map((p) => `<p>${esc(p)
           .replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, '<strong>$1</strong>')
@@ -3038,9 +3044,10 @@ if (authed) {
       datos = { ...datos!, ...d };
       pintarResumen(); pintarEnvios();
       msg.textContent = '';
-      mostrarOk(d.faltan > 0
+      mostrarOk((d.faltan > 0
         ? `Se envió el newsletter a ${plural(d.enviados, 'persona', 'personas')}. Faltan ${d.faltan}: se terminó el cupo de hoy. Mañana tocá "Continuar envío" en Envíos anteriores.`
-        : `¡Listo! Se envió el newsletter a ${plural(d.hechos, 'persona', 'personas')}.`);
+        : `¡Listo! Se envió el newsletter a ${plural(d.hechos, 'persona', 'personas')}.`)
+        + (d.webSlug ? ' También quedó publicado en la web: aparece en el blog en 1 o 2 minutos.' : ''));
     }
 
     // Confirmación en dos toques (sin confirm(), que algunos navegadores bloquean):
@@ -3842,7 +3849,9 @@ if (authed) {
   .nl-formato__btn:hover { border-color: var(--sage); }
   .nl-formato__btn:focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; }
   .nl-asi { margin-top: 0.6rem; }
-  .nl-asi[hidden] { display: none; }
+  .nl-asi[hidden], .nl-web[hidden] { display: none; }
+  .nl-web { display: flex; gap: 0.55rem; align-items: flex-start; margin-top: 0.8rem; padding: 0.7rem 0.9rem; background: var(--white); border: 1px solid var(--sand); border-radius: var(--radius-sm); cursor: pointer; }
+  .nl-web input { width: 1.1rem; height: 1.1rem; margin-top: 0.15rem; accent-color: var(--sage-deep); flex: none; }
   .nl-asi__txt { margin-top: 0.3rem; padding: 0.8rem 1rem; background: var(--white); border: 1px dashed var(--sand); border-radius: var(--radius-sm); font-family: var(--serif, Georgia, serif); font-size: 1.05rem; line-height: 1.6; color: var(--ink); }
   .nl-asi__txt p { margin: 0 0 0.8rem; }
   .nl-asi__txt p:last-child { margin-bottom: 0; }
