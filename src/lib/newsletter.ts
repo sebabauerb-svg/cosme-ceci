@@ -142,9 +142,10 @@ export type FotosEnvio = { cabecera: FotoId; porEntrada: Record<string, FotoId> 
 
 
 /** `baseImg`: solo para la vista previa del panel, que puede cargar las fotos del mismo sitio. */
-export function htmlNewsletter(o: { intro?: string | null; entradas: EntradaNl[]; base: string; linkBaja: string; fotos: FotosEnvio; baseImg?: string }) {
+export function htmlNewsletter(o: { intro?: string | null; entradas: EntradaNl[]; base: string; linkBaja: string; fotos: FotosEnvio; baseImg?: string; webSlug?: string | null }) {
   const img = o.baseImg || baseImagenes();
   return renderNewsletter({
+    enlaceWeb: o.webSlug ? `${o.base}/blog/${encodeURIComponent(o.webSlug)}` : null,
     // Sin novedades (mail solo con el texto de Ceci), la bandeja muestra el comienzo del texto.
     preheader: o.entradas.length
       ? o.entradas.map((e) => e.titulo).join(' · ')
@@ -316,7 +317,7 @@ export async function enviarTanda(sql: any, envioId: string, base: string) {
       return {
         to: d.email,
         subject: env.asunto,
-        html: htmlNewsletter({ intro: env.intro, entradas, base, linkBaja: urlBaja, fotos }),
+        html: htmlNewsletter({ intro: env.intro, entradas, base, linkBaja: urlBaja, fotos, webSlug: env.web_slug }),
         headers: headersBaja(urlBaja),
       };
     });

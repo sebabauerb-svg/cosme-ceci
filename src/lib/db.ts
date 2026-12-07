@@ -229,6 +229,8 @@ export async function ensureNewsletter(sql: any) {
   // guarda el slug. El índice único es lo que evita mandar dos veces la misma
   // entrada aunque el cron corra de más.
   await sql`alter table newsletter_envios add column if not exists programado_slug text`;
+  // Nota del blog creada junto con el envío ("Publicarlo también en la web"): el mail lleva su link.
+  await sql`alter table newsletter_envios add column if not exists web_slug text`;
   await sql`create unique index if not exists newsletter_envios_programado on newsletter_envios (programado_slug) where programado_slug is not null`;
   // Desde oct-2026 el alta es directa (sin doble opt-in): quienes quedaron
   // "pendiente" con el sistema anterior marcaron la casilla de consentimiento,
