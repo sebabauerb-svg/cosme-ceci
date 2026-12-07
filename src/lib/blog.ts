@@ -26,19 +26,18 @@ export const estaProgramada = (data: { publicado: boolean; fecha: Date }) =>
 export const yaSalio = (data: { publicado: boolean; fecha: Date }) =>
   data.publicado && fechaIso(data.fecha) <= hoyUY();
 
-const esPreview = () => process.env.VERCEL_ENV === 'preview';
-
 /**
  * Entradas visibles, de la más reciente a la más vieja. Los borradores
  * (`publicado: false`) solo aparecen en `npm run dev`, para poder revisarlos
  * antes de publicarlos; nunca llegan al build de producción ni al sitemap.
- * Las programadas (fecha futura) tampoco llegan a producción hasta su día; en
- * los previews de Vercel sí se ven, para poder revisarlas antes.
+ * Las programadas (fecha futura) tampoco llegan a la web hasta su día, ni en
+ * producción ni en los previews de Vercel (pedido de Sebas, dic-2026: en las
+ * pruebas tiene que verse lo mismo que el público). En /admin siguen a la vista.
  */
 export async function getEntradas(): Promise<Entrada[]> {
   const entradas = await getCollection(
     'blog',
-    ({ data }) => yaSalio(data) || (esPreview() && data.publicado) || import.meta.env.DEV
+    ({ data }) => yaSalio(data) || import.meta.env.DEV
   );
   return entradas.sort((a, b) => b.data.fecha.getTime() - a.data.fecha.getTime());
 }
