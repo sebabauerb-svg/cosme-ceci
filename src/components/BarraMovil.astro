@@ -5,7 +5,8 @@
  * pestaña activa marcada, a mano del pulgar. Reservar va al medio y destacado.
  *
  * - Se dibuja desde Nav.astro, así aparece en todas las páginas públicas.
- * - En Mi cuenta (que tiene su propia barra, .mc__barra) se esconde: nunca dos barras.
+ * - Nav.astro no la dibuja en /mi-cuenta/* ni /admin (Mi cuenta tiene su propia barra,
+ *   .mc__barra). Igual, si alguna vez convive con .mc__barra, se esconde: nunca dos barras.
  * - En celular saca el botón "Reservar consulta" de arriba (Reservar ya está acá)
  *   y sube el botón de WhatsApp y la píldora "Volver" para que queden encima de la barra.
  * - En tablet y desktop no se ve ni cambia nada.
@@ -36,7 +37,7 @@ const items = [
   // Mi cuenta solo si está prendida (perfil de pacientes o cursos); si no, la barra queda con 4.
   ...(cuentaActiva()
     ? [{
-        id: 'cuenta', href: '/mi-cuenta', label: 'Mi cuenta', activa: ruta.startsWith('/mi-cuenta'),
+        id: 'cuenta', href: '/mi-cuenta', label: 'Mi cuenta', activa: false,
         ico: trazo('<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.2-3.6 4.2-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/>'),
       }]
     : []),

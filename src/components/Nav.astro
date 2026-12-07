@@ -18,6 +18,8 @@ const links = [
 // Barra de secciones (solo home, en celular/tablet): en el orden de la página,
 // para saltar a cualquier parte —y volver al inicio— sin scrollear todo.
 const enHome = Astro.url.pathname === '/';
+// Barra fija abajo (celular): no en Mi cuenta (tiene la suya, CuentaShell) ni en el panel.
+const conBarraMovil = !/^\/(mi-cuenta|admin)(\/|$)/.test(Astro.url.pathname);
 const secciones = [
   { id: 'top', label: 'Inicio' },
   { id: 'filosofia', label: 'Filosofía' },
@@ -72,7 +74,7 @@ const secciones = [
 </header>
 
 <!-- Barra fija abajo, solo en celular (≤640px). -->
-<BarraMovil />
+{conBarraMovil && <BarraMovil />}
 
 <style>
   .nav {
