@@ -1,6 +1,7 @@
 ---
 import { site } from '../data/site';
 import { formacionActiva } from '../lib/cursos';
+import BarraMovil from './BarraMovil.astro';
 
 // Ordenados como la oferta (pedido nov-2026): Consultas, Tratamientos y Club
 // primero. "Modalidades" se dice "Consultas", que es como lo nombra la visitante.
@@ -69,6 +70,9 @@ const secciones = [
     </a>
   </nav>
 </header>
+
+<!-- Barra fija abajo, solo en celular (≤640px). -->
+<BarraMovil />
 
 <style>
   .nav {

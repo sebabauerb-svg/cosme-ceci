@@ -1,0 +1,146 @@
+---
+/**
+ * Barra fija abajo en el celular (≤640px), para el sitio público (dic-2026).
+ * Misma idea que la del panel de Ceci y la de Mi cuenta: ícono + rótulo, la
+ * pestaña activa marcada, a mano del pulgar. Reservar va al medio y destacado.
+ *
+ * - Se dibuja desde Nav.astro, así aparece en todas las páginas públicas.
+ * - En Mi cuenta (que tiene su propia barra, .mc__barra) se esconde: nunca dos barras.
+ * - En celular saca el botón "Reservar consulta" de arriba (Reservar ya está acá)
+ *   y sube el botón de WhatsApp y la píldora "Volver" para que queden encima de la barra.
+ * - En tablet y desktop no se ve ni cambia nada.
+ */
+import { cuentaActiva } from '../lib/cuenta';
+
+const ruta = Astro.url.pathname.replace(/\/+$/, '') || '/';
+const trazo = (d: string) =>
+  `<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+
+const items = [
+  {
+    id: 'inicio', href: '/', label: 'Inicio', activa: ruta === '/',
+    ico: trazo('<path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11.5h13V9"/><path d="M10 20.5v-5.5h4v5.5"/>'),
+  },
+  {
+    id: 'tratamientos', href: '/#tratamientos', label: 'Tratamientos', activa: false,
+    ico: trazo('<path d="M12 3.5c2.8 3.6 5.5 6.9 5.5 10.2a5.5 5.5 0 0 1-11 0c0-3.3 2.7-6.6 5.5-10.2z"/><path d="M9.6 14.6a2.6 2.6 0 0 0 2.4 2.4"/>'),
+  },
+  {
+    id: 'reservar', href: '/reservar', label: 'Reservar', activa: ruta === '/reservar', destacada: true,
+    ico: trazo('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M9.5 15l2 2 3.5-4"/>'),
+  },
+  {
+    id: 'novedades', href: '/blog', label: 'Novedades', activa: ruta.startsWith('/blog'),
+    ico: trazo('<path d="M5 3.5h10l4 4v13H5z"/><path d="M14.5 3.5V8H19M8.5 12.5h7M8.5 16h5"/>'),
+  },
+  // Mi cuenta solo si está prendida (perfil de pacientes o cursos); si no, la barra queda con 4.
+  ...(cuentaActiva()
+    ? [{
+        id: 'cuenta', href: '/mi-cuenta', label: 'Mi cuenta', activa: ruta.startsWith('/mi-cuenta'),
+        ico: trazo('<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.2-3.6 4.2-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/>'),
+      }]
+    : []),
+];
+---
+
+<nav class="bm" aria-label="Accesos rápidos">
+  {items.map((it) => (
+    <a
+      href={it.href}
+      class:list={['bm__it', { 'bm__it--cta': it.destacada }]}
+      data-bm={it.id}
+      aria-current={it.activa ? 'page' : undefined}
+    >
+      <span class="bm__ico"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" set:html={it.ico} /></span>
+      <span class="bm__txt">{it.label}</span>
+    </a>
+  ))}
+</nav>
+
+<script>
+  // En la home, "Tratamientos" se marca mientras esa sección está a la vista
+  // (el resto del tiempo, Inicio). En las otras páginas la marca es fija.
+  const barra = document.querySelector<HTMLElement>('.bm');
+  const trat = document.getElementById('tratamientos');
+  const inicio = barra?.querySelector<HTMLAnchorElement>('[data-bm="inicio"]');
+  const tratLink = barra?.querySelector<HTMLAnchorElement>('[data-bm="tratamientos"]');
+  if (barra && trat && inicio?.getAttribute('aria-current') === 'page' && tratLink) {
+    let enTrat = false;
+    const marcar = () => {
+      // Barra oculta (desktop). offsetParent no sirve: en un fixed siempre es null.
+      if (!barra.getClientRects().length) return;
+      const r = trat.getBoundingClientRect();
+      const linea = innerHeight * 0.4;
+      const ahora = r.top <= linea && r.bottom > linea;
+      if (ahora === enTrat) return;
+      enTrat = ahora;
+      if (ahora) { tratLink.setAttribute('aria-current', 'location'); inicio.removeAttribute('aria-current'); }
+      else { inicio.setAttribute('aria-current', 'page'); tratLink.removeAttribute('aria-current'); }
+    };
+    let pendiente = false;
+    window.addEventListener('scroll', () => {
+      if (pendiente) return;
+      pendiente = true;
+      requestAnimationFrame(() => { pendiente = false; marcar(); });
+    }, { passive: true });
+    window.addEventListener('resize', marcar);
+    marcar();
+  }
+</script>
+
+<style>
+  .bm { display: none; }
+
+  @media (max-width: 640px) {
+    .bm {
+      display: flex;
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
+      background: color-mix(in srgb, var(--white) 94%, transparent);
+      -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+      border-top: 1px solid var(--sand);
+      padding: 0.3rem 0.25rem calc(0.3rem + env(safe-area-inset-bottom, 0px));
+    }
+    .bm__it {
+      flex: 1 1 0; min-width: 0; min-height: 52px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem;
+      color: var(--ink-soft); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.01em;
+      border-radius: var(--radius-sm); text-decoration: none; white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .bm__txt { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    /* Android de 360px: "Tratamientos" no entraba entero. */
+    @media (max-width: 374px) { .bm__it { font-size: 0.64rem; letter-spacing: 0; } }
+    .bm__ico {
+      display: grid; place-items: center;
+      width: 3rem; height: 1.75rem; border-radius: 999px;
+      transition: background-color 0.2s ease;
+    }
+    .bm__it[aria-current] { color: var(--sage-deep); }
+    .bm__it[aria-current] .bm__ico { background: color-mix(in srgb, var(--sage) 18%, var(--white)); }
+    .bm__it:focus-visible { outline-offset: -2px; border-radius: var(--radius-sm); }
+
+    /* Reservar: la acción principal, con el color del botón de reservar del sitio. */
+    .bm__it--cta { color: var(--clay-deep); }
+    .bm__it--cta .bm__ico,
+    .bm__it--cta[aria-current] .bm__ico {
+      background: var(--clay); color: var(--white);
+      box-shadow: 0 8px 18px -10px rgba(167, 106, 75, 0.8);
+    }
+    .bm__it--cta[aria-current] { color: var(--clay-deep); }
+    .bm__it--cta[aria-current] .bm__ico { background: var(--clay-deep); }
+
+    /* Lugar para la barra: que no tape el pie ni los botones de reservar. */
+    :global(body:has(.bm)) { padding-bottom: calc(62px + env(safe-area-inset-bottom, 0px)); }
+    /* WhatsApp y "Volver" quedan arriba de la barra, no encima ni tapados. */
+    :global(body:has(.bm) .wa-float),
+    :global(body:has(.bm) .volver) { bottom: calc(62px + 0.9rem + env(safe-area-inset-bottom, 0px)); }
+    /* Reservar ya está en la barra: arriba quedan logo + menú (salvo en Mi cuenta). */
+    :global(body:has(.bm):not(:has(.mc__barra)) .nav__cta) { display: none; }
+    /* Mi cuenta tiene su propia barra abajo: ahí manda esa, nunca dos. */
+    :global(body:has(.mc__barra) .bm) { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bm__ico { transition: none; }
+  }
+</style>
