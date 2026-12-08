@@ -186,7 +186,7 @@ export const POST: APIRoute = async ({ request, clientAddress, cookies }) => {
     if (!compra || compra.modalidad !== modalidad)
       return json({ ok: false, error: 'Ese paquete no está disponible online. Escribile a Ceci por WhatsApp.' }, 400);
   }
-  // Sesión de un tratamiento pagada COMPLETA (hasta 3 cuotas) en vez de la seña.
+  // Sesión de un tratamiento pagada COMPLETA (hasta 6 cuotas) en vez de la seña.
   // Es un turno normal (fecha, cupo, calendario); solo cambia cuánto se cobra.
   // El webhook la valida como la seña, contra precio_uyu (= el total).
   // Cómo se reserva el tratamiento (src/lib/compras.ts → modoReserva). El cliente
@@ -513,7 +513,7 @@ export const POST: APIRoute = async ({ request, clientAddress, cookies }) => {
           const pref = compra?.modalidad === PAQUETE_ID && !esMembresia
             ? await crearPreferencia({
                 // Tratamiento completo + primera sesión: turno con cupo (vence con
-                // la reserva), hasta 3 cuotas.
+                // la reserva), hasta 6 cuotas.
                 titulo: tituloItem.replace(
                   /^Seña — (Sesión de tratamiento: )?/,
                   `Tratamiento completo (${sesionesDePaquete(compra.id) ?? ''} sesiones) — `
@@ -527,7 +527,7 @@ export const POST: APIRoute = async ({ request, clientAddress, cookies }) => {
               })
             : compra?.modalidad === SESION_ID
             ? await crearPreferencia({
-                // Sesión completa: turno con cupo (vence con la reserva), hasta 3 cuotas.
+                // Sesión completa: turno con cupo (vence con la reserva), hasta 6 cuotas.
                 titulo: tituloItem.replace(/^Seña — (Sesión de tratamiento: )?/, 'Sesión completa — '),
                 precio: precioNum as number,
                 maxCuotas: MAX_CUOTAS,
@@ -538,7 +538,7 @@ export const POST: APIRoute = async ({ request, clientAddress, cookies }) => {
               })
             : compra
             ? await crearPreferencia({
-                // Compra: el total (no una seña), en su moneda y hasta 3 cuotas.
+                // Compra: el total (no una seña), en su moneda y hasta 6 cuotas.
                 // Sin vencimiento: no hay cupo que liberar.
                 titulo: compra.nombre,
                 precio: montoEsperado as number,
