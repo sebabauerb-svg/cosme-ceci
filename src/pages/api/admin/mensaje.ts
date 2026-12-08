@@ -16,7 +16,8 @@ const NOMBRE_MODALIDAD: Record<string, string> = {
   sesion: 'Sesión de tratamiento',
   club: 'Club de las Estaciones',
   'club-premium': 'Club de las Estaciones Premium',
-  manual: 'Reserva manual',
+  // Lo lee el paciente: un turno cargado a mano es una consulta.
+  manual: 'Consulta',
 };
 
 function json(data: unknown, status = 200) {

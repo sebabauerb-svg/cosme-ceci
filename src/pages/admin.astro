@@ -1725,16 +1725,67 @@ const versionPanel = process.env.VERCEL_GIT_COMMIT_SHA || 'local';
     // Mañana: recordatorios
     const deManana = turnos.filter((r) => r.fecha === mananaISO);
     const pintarManana = () => {
-      const falta = deManana.filter((r) => !r.recordatorioAt && r.telefono && r.telefono !== '—').length;
+      const falta = deManana.filter((r) => !r.recordatorioAt).length;
       (window as any).cgCuenta?.('recordar', falta);
       elM.innerHTML = deManana.length
         ? '<div class="lista">' + deManana.map((r) => fila(r,
             r.recordatorioAt ? '<span class="chip chip--ok">Recordada</span>'
               : r.telefono && r.telefono !== '—' ? `<button type="button" class="btn btn--ghost btn--sm" data-preparar="${esc(r.id)}">Preparar WhatsApp</button>`
-              : '<span class="chip chip--info">Sin WhatsApp</span>', false)).join('') + '</div>'
+              : `<button type="button" class="btn btn--ghost btn--sm" data-copiar="${esc(r.id)}" title="No tiene celular cargado: copiá el mensaje y mandalo por donde corresponda">Copiar mensaje</button>`, false)).join('') + '</div>'
         : '<div class="vacio"><strong>Mañana no hay turnos</strong>Cuando haya, acá ves a quién falta recordarle.</div>';
     };
     if (turnos.length || !elM.querySelector('.ag-vacia')) pintarManana();
+    // Sin celular cargado (p. ej. un turno que Ceci creó a mano): el mismo
+    // recordatorio, para copiar y pegar. Dos toques (preparar → copiar) porque
+    // el navegador del celular no deja copiar después de esperar al servidor.
+    elM.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-copiar]');
+      if (!b) return;
+      const r = deManana.find((x) => x.id === b.dataset.copiar);
+      if (!r) return;
+      b.disabled = true; b.textContent = 'Preparando…';
+      try {
+        const res = await fetch('/api/admin/mensaje', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: r.id, plantilla: 'recordatorio' }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok || !d.texto) throw new Error(d.error || 'No se pudo armar el mensaje.');
+        const caja = document.createElement('div'); caja.className = 'man-copia';
+        const ta = document.createElement('textarea'); ta.className = 'man-copia__ta'; ta.rows = 8; ta.value = d.texto;
+        ta.setAttribute('aria-label', `Recordatorio para ${r.nombre}`);
+        const acc = document.createElement('div'); acc.className = 'man-copia__acc';
+        const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'btn btn--primary btn--sm'; cp.textContent = 'Copiar';
+        const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn btn--ghost btn--sm'; ok.textContent = 'Ya se lo mandé';
+        cp.addEventListener('click', async () => {
+          // Se copia el texto de la caja: Ceci puede haberlo retocado.
+          try { await navigator.clipboard.writeText(ta.value); }
+          catch { ta.select(); document.execCommand('copy'); }
+          cp.textContent = '¡Copiado!';
+          setTimeout(() => { cp.textContent = 'Copiar'; }, 1600);
+        });
+        ok.addEventListener('click', async () => {
+          ok.disabled = true;
+          try {
+            const g = await fetch('/api/admin/gestion', {
+              method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ id: r.id, recordado: true }),
+            });
+            if (!g.ok) throw new Error();
+            r.recordatorioAt = new Date().toISOString(); pintarManana();
+            (window as any).cgAviso(`${r.nombre} quedó como recordada`);
+          } catch { ok.disabled = false; avisoError('No se pudo marcar. Probá de nuevo.'); }
+        });
+        acc.append(cp, ok);
+        caja.append(ta, acc);
+        b.textContent = 'Listo abajo';
+        b.closest('.fila')?.after(caja);
+        ta.focus(); ta.select();
+      } catch (err) {
+        b.disabled = false; b.textContent = 'Copiar mensaje';
+        avisoError((err as Error).message || 'Sin conexión: probá de nuevo.');
+      }
+    });
     elM.addEventListener('click', async (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-preparar]');
       if (!b) return;
@@ -3532,6 +3583,10 @@ const versionPanel = process.env.VERCEL_GIT_COMMIT_SHA || 'local';
   .fila[data-turno-fila] { flex-wrap: wrap; row-gap: 0.45rem; }
   .fila[data-turno-fila] .fila__cuerpo { flex: 1 1 9rem; }
   .fila[data-turno-fila] .fila__fin { margin-left: auto; }
+  /* Recordatorio para copiar (turno de mañana sin celular cargado). */
+  .man-copia { padding: 0.6rem 0 0.9rem; display: grid; gap: 0.5rem; }
+  .man-copia__ta { font: inherit; font-size: 0.85rem; line-height: 1.55; padding: 0.7rem 0.8rem; width: 100%; box-sizing: border-box; border: 1px solid var(--sand); border-radius: var(--radius-sm); background: var(--cream); color: var(--ink); resize: vertical; }
+  .man-copia__acc { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   @media (max-width: 640px) {
     /* En el celular, cualquier fila deja bajar el estado antes que cortar el nombre. */
     .fila { flex-wrap: wrap; row-gap: 0.3rem; }
